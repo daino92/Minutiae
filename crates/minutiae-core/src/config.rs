@@ -1,6 +1,9 @@
 //! Settings and folders of the application.
 //!
 //! ```toml
+//! [storage]
+//! folder = "~/Documents/Meetings"   # default: meetings in the data folder
+//!
 //! [whisper]
 //! model = "/path/to/ggml-small.bin" # default: models/ggml-small.bin in the data folder
 //! language = "el"                   # default: "auto"
@@ -15,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use directories::ProjectDirs;
+use directories::{BaseDirs, ProjectDirs};
 use serde::Deserialize;
 
 use crate::{
@@ -30,10 +33,20 @@ pub const API_KEY_VARIABLE: &str = "MINUTIAE_LLM_API_KEY";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// Where meetings are kept.
+    pub storage: StorageConfig,
     /// Transcription.
     pub whisper: WhisperConfig,
     /// Summaries. Without it, meetings can only be transcribed.
     pub llm: Option<LlmConfig>,
+}
+
+/// Storage settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StorageConfig {
+    /// Folder of all meetings: a full path, or one that starts with `~/`.
+    pub folder: Option<PathBuf>,
 }
 
 /// Transcription settings.
@@ -73,6 +86,7 @@ impl Config {
 /// Where the application keeps its files.
 #[derive(Debug, Clone)]
 pub struct AppPaths {
+    home: PathBuf,
     data: PathBuf,
     config: PathBuf,
 }
@@ -85,7 +99,9 @@ impl AppPaths {
     /// Fails if the user has no home folder.
     pub fn standard() -> Result<Self> {
         let folders = ProjectDirs::from("", "", "Minutiae").ok_or(Error::NoHomeFolder)?;
+        let user = BaseDirs::new().ok_or(Error::NoHomeFolder)?;
         Ok(Self {
+            home: user.home_dir().to_owned(),
             data: folders.data_dir().to_owned(),
             config: folders.config_dir().to_owned(),
         })
@@ -97,10 +113,25 @@ impl AppPaths {
         self.config.join("config.toml")
     }
 
-    /// The folder of all meetings.
-    #[must_use]
-    pub fn meetings(&self) -> PathBuf {
-        self.data.join("meetings")
+    /// The folder of all meetings: the one from the settings, or the default.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the folder in the settings is not a full path. It would
+    /// otherwise depend on where the program was started.
+    pub fn meetings(&self, storage: &StorageConfig) -> Result<PathBuf> {
+        let Some(folder) = &storage.folder else {
+            return Ok(self.data.join("meetings"));
+        };
+        let folder = match folder.strip_prefix("~") {
+            Ok(rest) => self.home.join(rest),
+            Err(_) => folder.clone(),
+        };
+        if folder.is_absolute() {
+            Ok(folder)
+        } else {
+            Err(Error::RelativeFolder(folder))
+        }
     }
 
     /// The Whisper model used when the settings name none.
@@ -135,6 +166,32 @@ mod tests {
         .unwrap();
         assert_eq!(config.whisper.language.as_deref(), Some("el"));
         assert_eq!(config.llm.unwrap().model, "gemma");
+    }
+
+    #[test]
+    fn the_meetings_folder_can_be_chosen() {
+        let home = env::temp_dir();
+        let paths = AppPaths {
+            home: home.clone(),
+            data: home.join("data"),
+            config: home.join("config"),
+        };
+        let meetings = |folder: Option<&Path>| {
+            paths.meetings(&StorageConfig {
+                folder: folder.map(Path::to_owned),
+            })
+        };
+        let default = home.join("data").join("meetings");
+        assert_eq!(meetings(None).unwrap(), default);
+        let chosen = home.join("Συναντήσεις");
+        assert_eq!(meetings(Some(&chosen)).unwrap(), chosen);
+        assert_eq!(meetings(Some(Path::new("~/Συναντήσεις"))).unwrap(), chosen);
+        for relative in ["meetings", "", "../x"] {
+            assert!(matches!(
+                meetings(Some(Path::new(relative))),
+                Err(Error::RelativeFolder(_))
+            ));
+        }
     }
 
     #[test]

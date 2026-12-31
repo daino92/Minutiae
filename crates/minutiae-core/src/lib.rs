@@ -4,10 +4,13 @@
 //! user interface.
 
 pub mod audio;
+pub mod config;
 pub mod error;
+pub mod llm;
 pub mod meeting;
 pub mod recorder;
 pub mod store;
+pub mod summarize;
 pub mod transcribe;
 
 pub use error::{Error, Result};

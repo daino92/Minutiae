@@ -89,6 +89,20 @@ impl MeetingStore {
             .ok_or_else(|| Error::MeetingNotFound(id.to_string()))
     }
 
+    /// Deletes a meeting with its audio, transcript and summary. It cannot be
+    /// undone.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such meeting or it cannot be deleted.
+    pub fn delete(&self, id: &MeetingId) -> Result<()> {
+        let folder = self.folder(id);
+        fs::remove_dir_all(&folder).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => Error::MeetingNotFound(id.to_string()),
+            _ => Error::io(folder)(error),
+        })
+    }
+
     /// Lists all meetings, newest first. Folders that are not meetings are
     /// ignored.
     ///
@@ -233,6 +247,20 @@ mod tests {
         fs::create_dir(store.root.join("123")).unwrap();
         let titles: Vec<_> = store.list().unwrap().into_iter().map(|m| m.title).collect();
         assert_eq!(titles, ["new", "old"]);
+    }
+
+    #[test]
+    fn a_deleted_meeting_is_gone_and_others_stay() {
+        let (_folder, store) = store();
+        let start = time("2027-01-01T09:30:00Z");
+        let first = store.create("a", start).unwrap();
+        let second = store.create("b", start).unwrap();
+        store.delete(&first.id).unwrap();
+        assert_eq!(store.list().unwrap(), [second]);
+        assert!(matches!(
+            store.delete(&first.id),
+            Err(Error::MeetingNotFound(_))
+        ));
     }
 
     #[test]

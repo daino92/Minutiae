@@ -75,6 +75,32 @@ pub enum Error {
     /// Whisper failed.
     #[error("transcription failed: {0}")]
     Whisper(#[from] whisper_rs::WhisperError),
+    /// The meeting has no transcript, or nothing was said in it.
+    #[error("meeting {0} has no transcript to summarize")]
+    NoTranscript(MeetingId),
+    /// The address of the language model cannot be used.
+    #[error("invalid model address {0:?}; use https, or http on this computer only")]
+    LlmAddress(String),
+    /// The certificate file holds no certificate.
+    #[error("no certificate in {0}")]
+    NoCertificate(PathBuf),
+    /// The language model could not be reached or refused to answer.
+    #[error("the language model failed: {0}")]
+    Llm(String),
+    /// The language model did not answer in the requested form.
+    #[error("the language model gave an unusable summary: {0}")]
+    InvalidSummary(String),
+    /// The settings are invalid.
+    #[error("invalid settings in {path}: {message}")]
+    Config {
+        /// The settings file.
+        path: PathBuf,
+        /// What is wrong.
+        message: String,
+    },
+    /// The operating system reports no home folder.
+    #[error("cannot find the home folder of the user")]
+    NoHomeFolder,
 }
 
 impl Error {

@@ -1,0 +1,256 @@
+//! Keeps meetings on disk, one folder each.
+//!
+//! ```text
+//! <root>/<meeting id>/meeting.json
+//!                     microphone.wav
+//!                     system.wav
+//!                     transcript.json
+//!                     summary.json
+//! ```
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use jiff::Timestamp;
+use serde::{Serialize, de::DeserializeOwned};
+use tempfile::NamedTempFile;
+
+use crate::{
+    Error, Result,
+    meeting::{Meeting, MeetingId, Summary, Track, Transcript},
+};
+
+const MEETING_FILE: &str = "meeting.json";
+const TRANSCRIPT_FILE: &str = "transcript.json";
+const SUMMARY_FILE: &str = "summary.json";
+
+/// A folder of meetings.
+#[derive(Debug, Clone)]
+pub struct MeetingStore {
+    root: PathBuf,
+}
+
+impl MeetingStore {
+    /// Opens the store, creating its folder if needed.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the folder cannot be created.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let root = root.into();
+        fs::create_dir_all(&root).map_err(Error::io(&root))?;
+        Ok(Self { root })
+    }
+
+    /// Creates a meeting that starts at `started_at`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the meeting cannot be written.
+    pub fn create(&self, title: &str, started_at: Timestamp) -> Result<Meeting> {
+        let mut attempt = 1;
+        let id = loop {
+            let id = MeetingId::from_start(started_at, attempt);
+            let folder = self.folder(&id);
+            match fs::create_dir(&folder) {
+                Ok(()) => break id,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => attempt += 1,
+                Err(error) => return Err(Error::io(folder)(error)),
+            }
+        };
+        let meeting = Meeting {
+            id,
+            title: title.to_owned(),
+            started_at,
+            duration_ms: None,
+        };
+        self.save(&meeting)?;
+        Ok(meeting)
+    }
+
+    /// Writes the meeting's details.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be written.
+    pub fn save(&self, meeting: &Meeting) -> Result<()> {
+        write_json(&self.folder(&meeting.id).join(MEETING_FILE), meeting)
+    }
+
+    /// Reads a meeting's details.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such meeting or its file is damaged.
+    pub fn load(&self, id: &MeetingId) -> Result<Meeting> {
+        read_json(&self.folder(id).join(MEETING_FILE))?
+            .ok_or_else(|| Error::MeetingNotFound(id.to_string()))
+    }
+
+    /// Lists all meetings, newest first. Folders that are not meetings are
+    /// ignored.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the store or one of its meetings cannot be read.
+    pub fn list(&self) -> Result<Vec<Meeting>> {
+        let mut meetings: Vec<Meeting> = Vec::new();
+        for entry in fs::read_dir(&self.root).map_err(Error::io(&self.root))? {
+            let entry = entry.map_err(Error::io(&self.root))?;
+            let Some(id) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<MeetingId>().ok())
+            else {
+                continue;
+            };
+            if let Some(meeting) = read_json(&self.folder(&id).join(MEETING_FILE))? {
+                meetings.push(meeting);
+            }
+        }
+        meetings.sort_by(|a, b| (b.started_at, &b.id).cmp(&(a.started_at, &a.id)));
+        Ok(meetings)
+    }
+
+    /// Where a track of the meeting is stored. The file may not exist.
+    #[must_use]
+    pub fn track_path(&self, id: &MeetingId, track: Track) -> PathBuf {
+        self.folder(id).join(track.file_name())
+    }
+
+    /// Writes the transcript.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be written.
+    pub fn save_transcript(&self, id: &MeetingId, transcript: &Transcript) -> Result<()> {
+        write_json(&self.folder(id).join(TRANSCRIPT_FILE), transcript)
+    }
+
+    /// Reads the transcript, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is damaged.
+    pub fn load_transcript(&self, id: &MeetingId) -> Result<Option<Transcript>> {
+        read_json(&self.folder(id).join(TRANSCRIPT_FILE))
+    }
+
+    /// Writes the summary.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be written.
+    pub fn save_summary(&self, id: &MeetingId, summary: &Summary) -> Result<()> {
+        write_json(&self.folder(id).join(SUMMARY_FILE), summary)
+    }
+
+    /// Reads the summary, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is damaged.
+    pub fn load_summary(&self, id: &MeetingId) -> Result<Option<Summary>> {
+        read_json(&self.folder(id).join(SUMMARY_FILE))
+    }
+
+    fn folder(&self, id: &MeetingId) -> PathBuf {
+        self.root.join(id.as_str())
+    }
+}
+
+/// Writes through a temporary file, so a crash never leaves half a file.
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let mut file = NamedTempFile::new_in(folder).map_err(Error::io(folder))?;
+    serde_json::to_writer_pretty(&mut file, value).map_err(|source| Error::Json {
+        path: path.to_owned(),
+        source,
+    })?;
+    file.as_file().sync_all().map_err(Error::io(path))?;
+    file.persist(path)
+        .map_err(|error| Error::io(path)(error.error))?;
+    Ok(())
+}
+
+/// Reads a JSON file; `None` if it does not exist.
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(Error::io(path)(error)),
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|source| Error::Json {
+            path: path.to_owned(),
+            source,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn store() -> (TempDir, MeetingStore) {
+        let folder = tempfile::tempdir().unwrap();
+        let store = MeetingStore::open(folder.path().join("meetings")).unwrap();
+        (folder, store)
+    }
+
+    fn time(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn a_created_meeting_can_be_loaded() {
+        let (_folder, store) = store();
+        let meeting = store
+            .create("Συνάντηση", time("2027-01-01T09:30:00Z"))
+            .unwrap();
+        assert_eq!(store.load(&meeting.id).unwrap(), meeting);
+    }
+
+    #[test]
+    fn meetings_of_the_same_second_get_different_ids() {
+        let (_folder, store) = store();
+        let start = time("2027-01-01T09:30:00Z");
+        let first = store.create("a", start).unwrap();
+        let second = store.create("b", start).unwrap();
+        assert_ne!(first.id, second.id);
+    }
+
+    #[test]
+    fn list_is_newest_first_and_ignores_other_folders() {
+        let (_folder, store) = store();
+        store.create("old", time("2026-01-01T00:00:00Z")).unwrap();
+        store.create("new", time("2027-01-01T00:00:00Z")).unwrap();
+        fs::create_dir(store.root.join("notes")).unwrap();
+        fs::create_dir(store.root.join("123")).unwrap();
+        let titles: Vec<_> = store.list().unwrap().into_iter().map(|m| m.title).collect();
+        assert_eq!(titles, ["new", "old"]);
+    }
+
+    #[test]
+    fn a_missing_meeting_is_reported() {
+        let (_folder, store) = store();
+        let id = "20270101-000000".parse().unwrap();
+        assert!(matches!(store.load(&id), Err(Error::MeetingNotFound(_))));
+        assert_eq!(store.load_transcript(&id).unwrap(), None);
+    }
+
+    #[test]
+    fn a_damaged_file_is_an_error() {
+        let (_folder, store) = store();
+        let meeting = store.create("a", time("2027-01-01T00:00:00Z")).unwrap();
+        fs::write(store.folder(&meeting.id).join(SUMMARY_FILE), "{").unwrap();
+        assert!(matches!(
+            store.load_summary(&meeting.id),
+            Err(Error::Json { .. })
+        ));
+    }
+}

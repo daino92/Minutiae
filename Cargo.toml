@@ -11,6 +11,8 @@ publish = false
 
 [workspace.dependencies]
 minutiae-core = { path = "crates/minutiae-core" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
 cpal = "0.18"
 directories = "6"
 hound = "3.5"

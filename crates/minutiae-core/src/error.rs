@@ -8,11 +8,14 @@ use crate::meeting::{MeetingId, Track};
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Everything that can go wrong in the core.
+///
+/// A message does not repeat its cause; follow [`source`](std::error::Error::source)
+/// for that.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// Reading or writing a file failed.
-    #[error("cannot access {path}: {source}")]
+    #[error("cannot access {path}")]
     Io {
         /// The file or folder.
         path: PathBuf,
@@ -20,7 +23,7 @@ pub enum Error {
         source: io::Error,
     },
     /// A stored file is not valid JSON of the expected shape.
-    #[error("invalid data in {path}: {source}")]
+    #[error("invalid data in {path}")]
     Json {
         /// The file.
         path: PathBuf,
@@ -34,7 +37,7 @@ pub enum Error {
     #[error("no meeting with id {0}")]
     MeetingNotFound(String),
     /// An audio file cannot be read or written.
-    #[error("cannot process audio file {path}: {source}")]
+    #[error("cannot process audio file {path}")]
     Wav {
         /// The file.
         path: PathBuf,
@@ -48,7 +51,7 @@ pub enum Error {
     #[error("no audio device for the {0} track")]
     NoAudioDevice(Track),
     /// An audio device refused to work.
-    #[error("cannot record the {track} track: {source}")]
+    #[error("cannot record the {track} track")]
     AudioDevice {
         /// The track being recorded.
         track: Track,
@@ -65,7 +68,7 @@ pub enum Error {
     #[error("unknown language: {0:?}; use a code such as \"el\" or \"auto\"")]
     UnknownLanguage(String),
     /// The Whisper model cannot be loaded.
-    #[error("cannot load the Whisper model {path}: {source}")]
+    #[error("cannot load the Whisper model {path}")]
     Model {
         /// The model file.
         path: PathBuf,
@@ -73,7 +76,7 @@ pub enum Error {
         source: whisper_rs::WhisperError,
     },
     /// Whisper failed.
-    #[error("transcription failed: {0}")]
+    #[error("transcription failed")]
     Whisper(#[from] whisper_rs::WhisperError),
     /// The meeting has no transcript, or nothing was said in it.
     #[error("meeting {0} has no transcript to summarize")]

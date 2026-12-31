@@ -26,7 +26,7 @@ cargo test --workspace
 
 - The library returns `minutiae_core::Result` with the typed `Error` (`thiserror`). Binaries may use `anyhow`.
 - No `unwrap`, `expect` or `panic!` outside tests. Clippy enforces the first two.
-- An error message says what failed and on which path or resource. It never contains a secret.
+- An error message says what failed and on which path or resource. It never contains a secret, and does not repeat its `source`.
 
 ## Types and APIs
 

@@ -1,0 +1,13 @@
+[package]
+name = "minutiae-core"
+description = "Recording, transcription and summarization of meetings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

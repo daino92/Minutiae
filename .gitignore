@@ -22,3 +22,16 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Never commit meeting data, models or secrets
+/data/
+/recordings/
+/transcripts/
+*.wav
+*.gguf
+ggml-*.bin
+.env
+.env.*
+/config.toml
+.DS_Store
+.remember/

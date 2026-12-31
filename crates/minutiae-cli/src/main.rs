@@ -1,6 +1,7 @@
 //! Command line front end of Minutiae.
 
 use std::{
+    fs,
     io::{self, BufRead, Write},
     path::PathBuf,
     sync::mpsc::{RecvTimeoutError, channel},
@@ -15,7 +16,7 @@ use minutiae_core::{
     audio::import_wav,
     config::{AppPaths, Config, WhisperConfig},
     llm::OpenAiClient,
-    meeting::{Meeting, MeetingId, Summary, Track},
+    meeting::{Meeting, MeetingId, Track},
     recorder::{Consent, Recording, RecordingReport},
     store::MeetingStore,
     summarize::summarize,
@@ -98,7 +99,10 @@ fn main() -> Result<()> {
                     paths.config_file().display()
                 )
             })?;
-            print_summary(&summarize(&store, &id, &OpenAiClient::new(llm)?)?);
+            summarize(&store, &id, &OpenAiClient::new(llm)?)?;
+            let minutes = store.minutes_path(&id);
+            println!("{}", fs::read_to_string(&minutes)?);
+            println!("Saved {}", minutes.display());
             Ok(())
         }
         Command::List => list(&store),
@@ -228,9 +232,9 @@ fn list(store: &MeetingStore) -> Result<()> {
 
 fn show(store: &MeetingStore, id: &MeetingId) -> Result<()> {
     println!("{}", describe(&store.load(id)?));
-    if let Some(summary) = store.load_summary(id)? {
-        println!();
-        print_summary(&summary);
+    let minutes = store.minutes_path(id);
+    if minutes.exists() {
+        println!("\n{}", fs::read_to_string(minutes)?);
     }
     if let Some(transcript) = store.load_transcript(id)? {
         println!("\nTranscript");
@@ -253,24 +257,6 @@ fn describe(meeting: &Meeting) -> String {
         start.strftime("%Y-%m-%d %H:%M"),
         meeting.title
     )
-}
-
-fn print_summary(summary: &Summary) {
-    println!("{}", summary.overview);
-    if !summary.decisions.is_empty() {
-        println!("\nDecisions");
-        for decision in &summary.decisions {
-            println!("- {decision}");
-        }
-    }
-    if !summary.action_items.is_empty() {
-        println!("\nAction items");
-        for item in &summary.action_items {
-            let owner = item.owner.as_deref().unwrap_or("nobody named");
-            let due = item.due.as_deref().unwrap_or("no deadline");
-            println!("- {} ({owner}, {due})", item.task);
-        }
-    }
 }
 
 #[cfg(test)]

@@ -58,7 +58,7 @@ model = "gemma3:4b"
 # ca_cert = "/path/ca.pem"   # for a server with a private certificate
 ```
 
-Each meeting gets a folder of its own inside `storage.folder`, with its audio and texts. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
+Each meeting gets a folder of its own inside `storage.folder`, with its audio, its transcript and its minutes (`minutes.md`). You can edit the minutes: summarizing again keeps the earlier file as `minutes-1.md`. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
 
 ## Development
 

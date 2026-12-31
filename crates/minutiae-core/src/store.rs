@@ -6,10 +6,12 @@
 //!                     system.wav
 //!                     transcript.json
 //!                     summary.json
+//!                     minutes.md
 //! ```
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -25,6 +27,7 @@ use crate::{
 const MEETING_FILE: &str = "meeting.json";
 const TRANSCRIPT_FILE: &str = "transcript.json";
 const SUMMARY_FILE: &str = "summary.json";
+const MINUTES_FILE: &str = "minutes.md";
 
 /// A folder of meetings.
 #[derive(Debug, Clone)]
@@ -170,19 +173,57 @@ impl MeetingStore {
         read_json(&self.folder(id).join(SUMMARY_FILE))
     }
 
+    /// Where the minutes are stored. The file may not exist.
+    #[must_use]
+    pub fn minutes_path(&self, id: &MeetingId) -> PathBuf {
+        self.folder(id).join(MINUTES_FILE)
+    }
+
+    /// Writes the minutes. Existing ones may hold the user's own edits, so
+    /// they are kept as `minutes-1.md`, `minutes-2.md` and so on.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a file cannot be written.
+    pub fn save_minutes(&self, id: &MeetingId, markdown: &str) -> Result<()> {
+        let path = self.minutes_path(id);
+        match fs::read(&path) {
+            Ok(existing) if existing == markdown.as_bytes() => return Ok(()),
+            Ok(_) => {
+                let backup = (1_u32..)
+                    .map(|n| self.folder(id).join(format!("minutes-{n}.md")))
+                    .find(|backup| !backup.exists())
+                    .unwrap_or_else(|| path.with_extension("old.md"));
+                fs::rename(&path, &backup).map_err(Error::io(backup))?;
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(Error::io(path)(error)),
+        }
+        write_file(&path, |file| {
+            file.write_all(markdown.as_bytes())
+                .map_err(Error::io(&path))
+        })
+    }
+
     fn folder(&self, id: &MeetingId) -> PathBuf {
         self.root.join(id.as_str())
     }
 }
 
-/// Writes through a temporary file, so a crash never leaves half a file.
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    write_file(path, |file| {
+        serde_json::to_writer_pretty(file, value).map_err(|source| Error::Json {
+            path: path.to_owned(),
+            source,
+        })
+    })
+}
+
+/// Writes through a temporary file, so a crash never leaves half a file.
+fn write_file(path: &Path, write: impl FnOnce(&mut NamedTempFile) -> Result<()>) -> Result<()> {
     let folder = path.parent().unwrap_or(Path::new("."));
     let mut file = NamedTempFile::new_in(folder).map_err(Error::io(folder))?;
-    serde_json::to_writer_pretty(&mut file, value).map_err(|source| Error::Json {
-        path: path.to_owned(),
-        source,
-    })?;
+    write(&mut file)?;
     file.as_file().sync_all().map_err(Error::io(path))?;
     file.persist(path)
         .map_err(|error| Error::io(path)(error.error))?;
@@ -269,6 +310,24 @@ mod tests {
         let id = "20270101-000000".parse().unwrap();
         assert!(matches!(store.load(&id), Err(Error::MeetingNotFound(_))));
         assert_eq!(store.load_transcript(&id).unwrap(), None);
+    }
+
+    #[test]
+    fn edited_minutes_are_never_lost() {
+        let (_folder, store) = store();
+        let id = store.create("a", time("2027-01-01T00:00:00Z")).unwrap().id;
+        let read = |name: &str| fs::read_to_string(store.folder(&id).join(name)).unwrap();
+
+        store.save_minutes(&id, "first").unwrap();
+        store.save_minutes(&id, "first").unwrap();
+        assert!(!store.folder(&id).join("minutes-1.md").exists());
+
+        fs::write(store.minutes_path(&id), "edited").unwrap();
+        store.save_minutes(&id, "second").unwrap();
+        store.save_minutes(&id, "third").unwrap();
+        assert_eq!(read("minutes-1.md"), "edited");
+        assert_eq!(read("minutes-2.md"), "second");
+        assert_eq!(read("minutes.md"), "third");
     }
 
     #[test]

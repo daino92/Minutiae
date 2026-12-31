@@ -197,12 +197,28 @@ impl fmt::Display for Segment {
 pub struct Summary {
     /// What the meeting was about.
     pub overview: String,
+    /// What was discussed, by topic.
+    #[serde(default)]
+    pub topics: Vec<Topic>,
     /// What was decided.
     #[serde(default)]
     pub decisions: Vec<String>,
     /// What has to be done.
     #[serde(default)]
     pub action_items: Vec<ActionItem>,
+    /// What was left undecided or unanswered.
+    #[serde(default)]
+    pub open_questions: Vec<String>,
+}
+
+/// A subject of the meeting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Topic {
+    /// The subject.
+    pub title: String,
+    /// The main points that were made.
+    #[serde(default)]
+    pub points: Vec<String>,
 }
 
 /// Something that somebody has to do.

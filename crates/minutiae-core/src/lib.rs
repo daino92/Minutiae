@@ -8,6 +8,7 @@ pub mod config;
 pub mod error;
 pub mod llm;
 pub mod meeting;
+pub mod minutes;
 pub mod recorder;
 pub mod store;
 pub mod summarize;

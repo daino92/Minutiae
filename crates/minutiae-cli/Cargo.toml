@@ -12,6 +12,10 @@ name = "minutiae"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+clap.workspace = true
+jiff.workspace = true
+minutiae-core.workspace = true
 
 [lints]
 workspace = true

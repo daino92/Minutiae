@@ -2,6 +2,8 @@
 
 use std::{io, path::PathBuf};
 
+use crate::meeting::Track;
+
 /// Result with the crate's [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -31,6 +33,31 @@ pub enum Error {
     /// No meeting has this id.
     #[error("no meeting with id {0}")]
     MeetingNotFound(String),
+    /// An audio file cannot be read or written.
+    #[error("cannot process audio file {path}: {source}")]
+    Wav {
+        /// The file.
+        path: PathBuf,
+        /// The cause.
+        source: hound::Error,
+    },
+    /// Converting the sample rate failed.
+    #[error("cannot resample audio: {0}")]
+    Resample(String),
+    /// The computer has no device for this track.
+    #[error("no audio device for the {0} track")]
+    NoAudioDevice(Track),
+    /// An audio device refused to work.
+    #[error("cannot record the {track} track: {source}")]
+    AudioDevice {
+        /// The track being recorded.
+        track: Track,
+        /// The cause.
+        source: cpal::Error,
+    },
+    /// The thread that writes a track stopped unexpectedly.
+    #[error("the writer of the {0} track stopped unexpectedly")]
+    WriterStopped(Track),
 }
 
 impl Error {
@@ -38,5 +65,11 @@ impl Error {
     pub(crate) fn io(path: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
         let path = path.into();
         move |source| Self::Io { path, source }
+    }
+
+    /// Returns a `map_err` adapter that adds the path to an audio file error.
+    pub(crate) fn wav(path: impl Into<PathBuf>) -> impl FnOnce(hound::Error) -> Self {
+        let path = path.into();
+        move |source| Self::Wav { path, source }
     }
 }

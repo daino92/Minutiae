@@ -45,6 +45,9 @@ macOS 14.6 or later asks for permission to use the microphone and to record syst
 `config.toml`, in the folder that `minutiae paths` shows:
 
 ```toml
+[storage]
+folder = "~/Documents/Meetings"   # Windows: 'D:\Meetings', in single quotes
+
 [whisper]
 language = "auto"
 
@@ -54,6 +57,8 @@ model = "gemma3:4b"
 # api_key = "..."            # or the variable MINUTIAE_LLM_API_KEY
 # ca_cert = "/path/ca.pem"   # for a server with a private certificate
 ```
+
+Each meeting gets a folder of its own inside `storage.folder`, with its audio and texts. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
 
 ## Development
 

@@ -106,6 +106,9 @@ pub enum Error {
         /// What is wrong.
         message: String,
     },
+    /// The meetings folder in the settings is not a full path.
+    #[error("the storage folder {0:?} is not a full path; start it at the root or with ~/")]
+    RelativeFolder(PathBuf),
     /// The operating system reports no home folder.
     #[error("cannot find the home folder of the user")]
     NoHomeFolder,

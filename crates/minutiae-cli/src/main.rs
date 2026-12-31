@@ -13,7 +13,7 @@ use clap::{Parser, Subcommand};
 use jiff::{Timestamp, tz::TimeZone};
 use minutiae_core::{
     audio::import_wav,
-    config::{AppPaths, Config},
+    config::{AppPaths, Config, WhisperConfig},
     llm::OpenAiClient,
     meeting::{Meeting, MeetingId, Summary, Track},
     recorder::{Consent, Recording, RecordingReport},
@@ -73,13 +73,25 @@ enum Command {
 fn main() -> Result<()> {
     let arguments = Arguments::parse();
     let paths = AppPaths::standard()?;
-    let store = MeetingStore::open(paths.meetings())?;
+    let config = Config::load(&paths.config_file())?;
+    let meetings = paths.meetings(&config.storage)?;
+    if matches!(arguments.command, Command::Paths) {
+        println!("settings: {}", paths.config_file().display());
+        println!(
+            "model:    {}",
+            model_path(&paths, &config.whisper).display()
+        );
+        println!("meetings: {}", meetings.display());
+        return Ok(());
+    }
+    let store = MeetingStore::open(meetings)?;
     match arguments.command {
         Command::Record { title } => record(&store, &title),
         Command::Import { file, title } => import(&store, &file, &title),
-        Command::Transcribe { id, language } => transcribe(&store, &paths, &id, language),
+        Command::Transcribe { id, language } => {
+            transcribe(&store, &paths, config.whisper, &id, language)
+        }
         Command::Summarize { id } => {
-            let config = Config::load(&paths.config_file())?;
             let llm = config.llm.with_context(|| {
                 format!(
                     "no language model is set; add an [llm] section to {}",
@@ -91,12 +103,8 @@ fn main() -> Result<()> {
         }
         Command::List => list(&store),
         Command::Show { id } => show(&store, &id),
-        Command::Paths => {
-            println!("settings: {}", paths.config_file().display());
-            println!("model:    {}", paths.default_model().display());
-            println!("meetings: {}", paths.meetings().display());
-            Ok(())
-        }
+        // Handled above, because it must not create the folder.
+        Command::Paths => Ok(()),
     }
 }
 
@@ -183,17 +191,17 @@ fn import(store: &MeetingStore, file: &std::path::Path, title: &str) -> Result<(
 fn transcribe(
     store: &MeetingStore,
     paths: &AppPaths,
+    config: WhisperConfig,
     id: &MeetingId,
     language: Option<Language>,
 ) -> Result<()> {
     store.load(id)?;
-    let config = Config::load(&paths.config_file())?.whisper;
+    let model = model_path(paths, &config);
     let language = match (language, config.language) {
         (Some(language), _) => language,
         (None, Some(text)) => text.parse()?,
         (None, None) => Language::Auto,
     };
-    let model = config.model.unwrap_or_else(|| paths.default_model());
     let transcript = Transcriber::load(&model, language)?.transcribe(store, id)?;
     if transcript.is_empty() {
         println!("No speech found.");
@@ -202,6 +210,13 @@ fn transcribe(
         println!("{segment}");
     }
     Ok(())
+}
+
+fn model_path(paths: &AppPaths, config: &WhisperConfig) -> PathBuf {
+    config
+        .model
+        .clone()
+        .unwrap_or_else(|| paths.default_model())
 }
 
 fn list(store: &MeetingStore) -> Result<()> {

@@ -112,6 +112,15 @@ impl Track {
     }
 }
 
+impl fmt::Display for Track {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Microphone => "microphone",
+            Self::System => "system audio",
+        })
+    }
+}
+
 /// Who said something. Remote participants are not told apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

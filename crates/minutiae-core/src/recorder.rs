@@ -163,6 +163,11 @@ impl TrackRecording {
             Track::System => host.default_output_device(),
         }
         .ok_or(Error::NoAudioDevice(track))?;
+        // On such a device `cpal` would record its microphone and not what it
+        // plays, so the other participants would be missing without a warning.
+        if track == Track::System && device.supports_input() {
+            return Err(Error::OutputHasMicrophone);
+        }
         let config = match track {
             Track::Microphone => device.default_input_config(),
             Track::System => device.default_output_config(),

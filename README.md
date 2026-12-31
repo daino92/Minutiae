@@ -16,7 +16,7 @@ Get everyone's consent before you record. Recording people without it is illegal
 | Transcribe | Whisper, in process | No |
 | Summarize | Any OpenAI-compatible server, such as Ollama with Gemma | Only if you configure a remote server |
 
-Video is not recorded yet. The two tracks tell you apart from the others, but not the others from each other. Use headphones, or the microphone also hears the other participants.
+Video is not recorded yet. The two tracks tell you apart from the others, but not the others from each other. Use headphones, or the microphone also hears the other participants. A headset that macOS shows as one device for both sound and microphone, as some USB headsets are, cannot be used as the output yet; recording refuses to start.
 
 ## Build
 

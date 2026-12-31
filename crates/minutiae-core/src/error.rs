@@ -50,6 +50,11 @@ pub enum Error {
     /// The computer has no device for this track.
     #[error("no audio device for the {0} track")]
     NoAudioDevice(Track),
+    /// The output device is also a microphone, as with some USB headsets.
+    #[error(
+        "cannot record system audio from an output device that has its own microphone; choose another output device"
+    )]
+    OutputHasMicrophone,
     /// An audio device refused to work.
     #[error("cannot record the {track} track")]
     AudioDevice {

@@ -2,7 +2,7 @@
 
 use std::{io, path::PathBuf};
 
-use crate::meeting::Track;
+use crate::meeting::{MeetingId, Track};
 
 /// Result with the crate's [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
@@ -58,6 +58,23 @@ pub enum Error {
     /// The thread that writes a track stopped unexpectedly.
     #[error("the writer of the {0} track stopped unexpectedly")]
     WriterStopped(Track),
+    /// The meeting has no audio.
+    #[error("meeting {0} has no audio")]
+    NoAudio(MeetingId),
+    /// The language is unknown to Whisper.
+    #[error("unknown language: {0:?}; use a code such as \"el\" or \"auto\"")]
+    UnknownLanguage(String),
+    /// The Whisper model cannot be loaded.
+    #[error("cannot load the Whisper model {path}: {source}")]
+    Model {
+        /// The model file.
+        path: PathBuf,
+        /// The cause.
+        source: whisper_rs::WhisperError,
+    },
+    /// Whisper failed.
+    #[error("transcription failed: {0}")]
+    Whisper(#[from] whisper_rs::WhisperError),
 }
 
 impl Error {

@@ -8,5 +8,6 @@ pub mod error;
 pub mod meeting;
 pub mod recorder;
 pub mod store;
+pub mod transcribe;
 
 pub use error::{Error, Result};

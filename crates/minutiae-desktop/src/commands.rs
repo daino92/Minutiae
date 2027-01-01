@@ -238,6 +238,8 @@ pub fn settings(state: State<'_, AppState>) -> Answer<Settings> {
             let remote_host = llm.remote_host().map_err(text)?;
             Answer::Ok(Model {
                 name: llm.model,
+                url: llm.url,
+                has_key: llm.api_key.is_some(),
                 remote_host,
             })
         })
@@ -264,4 +266,11 @@ pub fn choose_folder(app: AppHandle, state: State<'_, AppState>) -> Answer<()> {
 pub fn set_language(state: State<'_, AppState>, language: &str) -> Answer<()> {
     let language = language.parse().map_err(text)?;
     state.set_language(&language).map_err(text)
+}
+
+/// Changes the language model. An empty `key` leaves the saved one as it is.
+#[tauri::command(async)]
+pub fn set_model(state: State<'_, AppState>, url: &str, name: &str, key: &str) -> Answer<()> {
+    let key = Some(key.trim()).filter(|key| !key.is_empty());
+    state.set_model(url.trim(), name.trim(), key).map_err(text)
 }

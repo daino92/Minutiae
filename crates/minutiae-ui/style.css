@@ -175,7 +175,7 @@ select.field {
 .dialog label.check { display: flex; gap: 12px; align-items: flex-start; font-weight: 400; }
 .check input { width: 18px; height: 18px; margin: 3px 0 0; flex: none; accent-color: var(--me); }
 .error {
-  position: fixed; right: 20px; bottom: 20px; width: min(440px, calc(100% - 40px));
+  position: fixed; z-index: 1; right: 20px; bottom: 20px; width: min(440px, calc(100% - 40px));
   display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 18px;
   background: var(--page); border-left: 4px solid var(--red); border-radius: 8px; box-shadow: var(--lift);
   transition: transform .24s var(--out), opacity .24s ease;

@@ -153,6 +153,10 @@ pub struct Settings {
 pub struct Model {
     /// Its name.
     pub name: String,
+    /// Address of its server.
+    pub url: String,
+    /// Whether a key for the server is saved. The key itself stays in the app.
+    pub has_key: bool,
     /// The computer that transcripts are sent to, or `None` for this one.
     pub remote_host: Option<String>,
 }

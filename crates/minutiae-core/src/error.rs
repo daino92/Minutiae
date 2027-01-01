@@ -95,6 +95,9 @@ pub enum Error {
     /// The address of the language model cannot be used.
     #[error("invalid model address {0:?}; use https, or http on this computer only")]
     LlmAddress(String),
+    /// The language model has no name.
+    #[error("the language model needs a name")]
+    NoModelName,
     /// The certificate file holds no certificate.
     #[error("no certificate in {0}")]
     NoCertificate(PathBuf),

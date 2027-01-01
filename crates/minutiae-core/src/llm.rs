@@ -168,7 +168,7 @@ impl ChatModel for OpenAiClient {
 
 /// Allows HTTPS anywhere, and plain HTTP only on this computer. Returns the
 /// host if it is another computer.
-fn check_address(url: &str) -> Result<Option<String>> {
+pub(crate) fn check_address(url: &str) -> Result<Option<String>> {
     let invalid = || Error::LlmAddress(url.to_owned());
     let uri: Uri = url.parse().map_err(|_| invalid())?;
     let host = uri.host().ok_or_else(invalid)?;
@@ -178,6 +178,15 @@ fn check_address(url: &str) -> Result<Option<String>> {
         Some("https") => Ok(Some(host.to_owned())),
         _ => Err(invalid()),
     }
+}
+
+/// Whether both addresses lead to the same program on the same computer.
+pub(crate) fn same_server(a: &str, b: &str) -> bool {
+    let server = |url: &str| {
+        let uri: Uri = url.parse().ok()?;
+        Some((uri.scheme().cloned()?, uri.authority().cloned()?))
+    };
+    server(a).is_some_and(|a| server(b) == Some(a))
 }
 
 #[derive(Serialize)]
@@ -298,6 +307,21 @@ mod tests {
         ] {
             assert!(check_address(url).is_err(), "{url}");
         }
+    }
+
+    #[test]
+    fn a_server_is_more_than_its_name() {
+        let url = "https://llm.example.com/v1";
+        assert!(same_server(url, "https://LLM.example.com/v2"));
+        for other in [
+            "https://llm.example.com:8443/v1",
+            "http://llm.example.com/v1",
+            "https://example.com/v1",
+            "",
+        ] {
+            assert!(!same_server(url, other), "{other}");
+        }
+        assert!(!same_server("", ""));
     }
 
     #[test]

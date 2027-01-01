@@ -100,6 +100,10 @@ impl AppState {
         Config::set_language(&self.paths.config_file(), language)
     }
 
+    pub fn set_model(&self, url: &str, name: &str, key: Option<&str>) -> Result<()> {
+        Config::set_model(&self.paths.config_file(), url, name, key)
+    }
+
     /// Starts a recording. Does nothing if one is already running.
     pub fn start_recording(
         &self,

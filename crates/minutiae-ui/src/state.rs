@@ -27,6 +27,8 @@ pub enum Tab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
     NewRecording,
+    /// The address and the name of the language model.
+    Model,
     /// May the transcript of meeting `id` be sent to `host`?
     SendTo {
         id: String,
@@ -216,7 +218,7 @@ impl AppState {
             self.load_settings().await?;
             let model = self.settings.get_untracked().and_then(|s| s.model);
             match model {
-                None => Err("No language model is set in the settings file.".to_owned()),
+                None => Err("No language model is set. Add one in Settings.".to_owned()),
                 Some(model) => {
                     match model.remote_host {
                         Some(host) => self.dialog.set(Some(Dialog::SendTo { id, host })),
@@ -247,6 +249,21 @@ impl AppState {
             call::<()>("choose_folder", &[]).await?;
             self.load_settings().await?;
             self.load_meetings().await
+        });
+    }
+
+    /// Closes the dialog only if the values can be used.
+    pub fn set_model(self, url: String, name: String, key: String) {
+        self.error.set(None);
+        self.act(async move {
+            let arguments = [
+                ("url", url.into()),
+                ("name", name.into()),
+                ("key", key.into()),
+            ];
+            call::<()>("set_model", &arguments).await?;
+            self.dialog.set(None);
+            self.load_settings().await
         });
     }
 

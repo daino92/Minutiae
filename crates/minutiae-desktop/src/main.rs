@@ -29,6 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             commands::settings,
             commands::choose_folder,
             commands::set_language,
+            commands::set_model,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {

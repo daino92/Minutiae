@@ -22,6 +22,14 @@ jobs:
       # Without this, Whisper uses every instruction of the build computer and
       # crashes on one that lacks them. Now it needs AVX2, common since 2013.
       GGML_NATIVE: "OFF"
+      # Windows does not come with the C++ runtime, so the program carries it
+      # along. Whisper must use the same one. Its build script would also lose
+      # the optimization, so all flags are given here.
+      # They start with a dash because Git Bash takes /MT for a path.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CMAKE_C_FLAGS_RELEASE: -MT -O2 -Ob2 -DNDEBUG
+      CMAKE_CXX_FLAGS_RELEASE: -MT -O2 -Ob2 -DNDEBUG
+      MODEL_SHA256: be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21
       TRUNK_VERSION: v0.22.3
       TRUNK_SHA256: 6ad38793f25fc47ca1c7c9722a944b0708a9faaa2207b1e51dc37d31476545ac
     steps:
@@ -44,6 +52,25 @@ jobs:
             echo "The program needs these files, which Windows may not have." >&2
             exit 1
           fi
+      - name: Transcribe speech
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p minutiae-cli
+          if ($LASTEXITCODE) { exit 1 }
+          $folder = "$env:RUNNER_TEMP\cli"
+          New-Item -ItemType Directory "$folder\MinutiaeData\models" | Out-Null
+          Copy-Item target/release/minutiae.exe $folder
+          # The smallest model is enough to see that Whisper works.
+          $model = "$folder\MinutiaeData\models\ggml-small.bin"
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin -OutFile $model
+          if ((Get-FileHash $model).Hash -ne $env:MODEL_SHA256) { throw 'The model is not the expected file.' }
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$voice.SetOutputToWaveFile('$folder\speech.wav'); `$voice.Speak('Good morning. The project budget was approved on Monday. Maria will send the report on Friday.'); `$voice.Dispose()"
+          $saved = & "$folder\minutiae.exe" import "$folder\speech.wav" 'Test'
+          if ($LASTEXITCODE) { exit 1 }
+          $time = Measure-Command { $script:text = & "$folder\minutiae.exe" transcribe ($saved -split ' ')[-1] --language en | Out-String }
+          "Exit code $LASTEXITCODE after $([math]::Round($time.TotalSeconds, 1)) seconds"
+          $text
+          if ($text -notmatch 'budget') { throw 'The speech was not recognized.' }
       - name: Install and open
         shell: pwsh
         run: |

@@ -3,6 +3,7 @@ name: Windows app
 on:
   push:
     branches: [develop]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +35,12 @@ jobs:
       TRUNK_SHA256: 6ad38793f25fc47ca1c7c9722a944b0708a9faaa2207b1e51dc37d31476545ac
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag names this version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qxF "## $version" CHANGELOG.md
       - name: Install Trunk
         run: |
           cd "$RUNNER_TEMP"
@@ -128,3 +135,31 @@ jobs:
           path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
           retention-days: 7
+
+  release:
+    needs: installer
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: minutiae-windows
+          path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: minutiae-windows-portable
+          path: Minutiae
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          zip -r "files/Minutiae_${version}_x64-portable.zip" Minutiae
+          awk -v title="## $version" '/^## /{on = $0 == title; next} on' CHANGELOG.md > notes.md
+          # Versions before 1.0 are early development.
+          early=()
+          if [[ "$version" == 0.* ]]; then early=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Minutiae $version" --notes-file notes.md "${early[@]}"

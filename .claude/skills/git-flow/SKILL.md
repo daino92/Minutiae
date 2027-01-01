@@ -50,7 +50,7 @@ git branch -d feature/<name>
 
 ```bash
 git switch -c release/<x.y.z> develop
-# set the workspace version in Cargo.toml, run the checks, commit
+# set the workspace version in Cargo.toml, describe it in CHANGELOG.md, run the checks, commit
 git switch main
 git merge --no-ff release/<x.y.z>
 git tag -a v<x.y.z> -m "v<x.y.z>"
@@ -58,5 +58,7 @@ git switch develop
 git merge --no-ff release/<x.y.z>
 git branch -d release/<x.y.z>
 ```
+
+Pushing the tag builds the Windows app and publishes it under Releases, with that part of the changelog.
 
 A hotfix follows the release steps, starting from `main`. Versions follow [SemVer](https://semver.org).

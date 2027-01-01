@@ -194,7 +194,7 @@ impl AppState {
             self.load_settings().await?;
             let model = self.settings.get_untracked().and_then(|s| s.model);
             match model {
-                None => Err("Δεν έχει οριστεί γλωσσικό μοντέλο στις ρυθμίσεις.".to_owned()),
+                None => Err("No language model is set in the settings file.".to_owned()),
                 Some(model) => {
                     match model.remote_host {
                         Some(host) => self.dialog.set(Some(Dialog::SendTo { id, host })),

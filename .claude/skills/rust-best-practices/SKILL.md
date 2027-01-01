@@ -21,6 +21,7 @@ cargo check -p minutiae-ui --target wasm32-unknown-unknown
 - `minutiae-core` holds all behaviour. It never prints, prompts or depends on a UI.
 - Front ends are thin and depend on the core, never the reverse: `minutiae-cli`, and `minutiae-desktop` (Tauri).
 - `minutiae-ui` (Leptos) runs in the webview as WebAssembly. It cannot use the core; it calls commands of `minutiae-desktop`, and both share the types in `minutiae-api`.
+- The interface is in English. Only minutes follow the language of the meeting.
 - The webview never receives a secret. It may not open files or dialogs itself; the backend does.
 - Prefer one cross-platform crate. If platform code is unavoidable, keep it in one module behind `cfg(target_os)`.
 - Add a trait only where a second implementation exists or tests need a fake.

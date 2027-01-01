@@ -102,7 +102,7 @@ pub fn start_recording(
     everyone_agreed: bool,
 ) -> Answer<()> {
     if !everyone_agreed {
-        return Err("Χρειάζεται η συγκατάθεση όλων.".to_owned());
+        return Err("Everyone has to agree first.".to_owned());
     }
     let title = match title.trim() {
         "" => "Meeting",
@@ -162,7 +162,9 @@ pub fn summarize(app: AppHandle, id: &str, allowed_host: Option<String>) -> Answ
         && let Some(host) = llm.remote_host().map_err(text)?
         && allowed_host.as_ref() != Some(&host)
     {
-        return Err(format!("Το κείμενο θα πήγαινε στο {host} χωρίς έγκριση."));
+        return Err(format!(
+            "The transcript would go to {host} without your approval."
+        ));
     }
     spawn(&app, id, Task::Summarize);
     Ok(())

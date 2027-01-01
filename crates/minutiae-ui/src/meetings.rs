@@ -7,13 +7,13 @@ use crate::state::{AppState, Tab};
 
 fn status_text(status: Status) -> &'static str {
     match status {
-        Status::Recording => "Γράφεται τώρα",
-        Status::AudioOnly => "Μόνο ήχος",
-        Status::Transcribing => "Μεταγράφεται",
-        Status::NoSpeech => "Χωρίς ομιλία",
-        Status::Transcribed => "Μόνο transcript",
-        Status::Summarizing => "Γράφεται το MoM",
-        Status::Done => "MoM έτοιμο",
+        Status::Recording => "Recording now",
+        Status::AudioOnly => "Audio only",
+        Status::Transcribing => "Transcribing",
+        Status::NoSpeech => "No speech",
+        Status::Transcribed => "Transcript only",
+        Status::Summarizing => "Writing the MoM",
+        Status::Done => "MoM ready",
     }
 }
 
@@ -29,20 +29,20 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
     let nothing = move || {
         found.with(Vec::is_empty).then(|| {
             let text = if state.meetings.with(Vec::is_empty) {
-                "Δεν υπάρχουν meetings ακόμα. Ξεκίνα με «Νέα εγγραφή»."
+                "No meetings yet. Start with “New recording”."
             } else {
-                "Κανένα meeting με αυτόν τον τίτλο."
+                "No meeting with this title."
             };
             view! { <p class="soft">{text}</p> }
         })
     };
     view! {
-        <section class="list" aria-label="Λίστα meetings">
+        <section class="list" aria-label="List of meetings">
             <h2>"Meetings"</h2>
             {move || found.get().into_iter().map(|meeting| view! { <Row meeting /> }).collect_view()}
             {nothing}
         </section>
-        <section class="content" aria-label="Λεπτομέρειες">
+        <section class="content" aria-label="Details">
             {move || state.current().map(|meeting| view! { <Details meeting /> })}
         </section>
     }
@@ -81,7 +81,7 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
     let tabs = [
         (Tab::Minutes, "MoM"),
         (Tab::Transcript, "Transcript"),
-        (Tab::Files, "Αρχεία"),
+        (Tab::Files, "Files"),
     ]
     .map(|(tab, label)| {
         view! {
@@ -116,7 +116,7 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
         <h1 class="selectable">{title}</h1>
         <p class="soft">{when}</p>
         {failed}
-        <div class="tabs" role="group" aria-label="Προβολή">{tabs}</div>
+        <div class="tabs" role="group" aria-label="View">{tabs}</div>
         {panel}
     }
 }
@@ -127,33 +127,33 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
     let state = expect_context::<AppState>();
     let (title, text) = match meeting.status {
         Status::Recording => (
-            "Η εγγραφή συνεχίζεται",
-            "Το κείμενο γράφεται μόλις τελειώσει.",
+            "Recording in progress",
+            "The transcript is written when it ends.",
         ),
         Status::AudioOnly => (
-            "Υπάρχει μόνο ο ήχος",
-            "Η μεταγραφή γίνεται στον υπολογιστή σου.",
+            "Only the audio exists",
+            "Transcription runs on your computer.",
         ),
         Status::Transcribing => (
-            "Η μεταγραφή συνεχίζεται",
-            "Ο ήχος μετατρέπεται σε κείμενο στον υπολογιστή σου.",
+            "Transcribing",
+            "The audio is being turned into text on your computer.",
         ),
         Status::NoSpeech => (
-            "Δεν βρέθηκε ομιλία",
-            "Ο ήχος δεν έχει λόγια που να αναγνωρίζονται.",
+            "No speech found",
+            "The audio has no words that could be recognized.",
         ),
         Status::Transcribed | Status::Done => (
-            "Δεν υπάρχει MoM ακόμα",
-            "Το transcript είναι έτοιμο. Το MoM το γράφει το γλωσσικό μοντέλο.",
+            "No MoM yet",
+            "The transcript is ready. The language model writes the MoM from it.",
         ),
-        Status::Summarizing => ("Γράφεται το MoM", "Θα εμφανιστεί εδώ μόλις τελειώσει."),
+        Status::Summarizing => ("Writing the MoM", "It appears here when it is done."),
     };
     let id = meeting.id;
     let button = match meeting.status {
         Status::AudioOnly | Status::NoSpeech => Some(
             view! {
                 <button type="button" class="button main" on:click=move |_| state.transcribe(id.clone())>
-                    "Μεταγραφή"
+                    "Transcribe"
                 </button>
             }
             .into_any(),
@@ -161,7 +161,7 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
         Status::Transcribed => Some(
             view! {
                 <button type="button" class="button main" on:click=move |_| state.ask_for_minutes(id.clone())>
-                    "Δημιουργία MoM"
+                    "Create MoM"
                 </button>
             }
             .into_any(),
@@ -199,7 +199,7 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
         let rows = minutes.actions.into_iter().map(|action| {
             let owner = match action.owner {
                 Some(owner) => view! { <span class="owner">{owner}</span> }.into_any(),
-                None => view! { <span class="owner missing">"Δεν ορίστηκε"</span> }.into_any(),
+                None => view! { <span class="owner missing">"Unassigned"</span> }.into_any(),
             };
             view! {
                 <div class="action">
@@ -209,22 +209,22 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
                 </div>
             }
         });
-        view! { <div><h3>"Ενέργειες"</h3>{rows.collect_view()}</div> }
+        view! { <div><h3>"Action items"</h3>{rows.collect_view()}</div> }
     });
     let again = id.clone();
     view! {
         <div class="panel">
             <p>{minutes.overview}</p>
-            {bullets("Αποφάσεις", minutes.decisions)}
+            {bullets("Decisions", minutes.decisions)}
             {actions}
-            {bullets("Ανοιχτά θέματα", minutes.open_questions)}
+            {bullets("Open questions", minutes.open_questions)}
             {topics}
             <div class="row">
                 <button type="button" class="button" on:click=move |_| state.open("open_minutes", id.clone())>
-                    "Άνοιγμα MoM"
+                    "Open MoM"
                 </button>
                 <button type="button" class="button" on:click=move |_| state.ask_for_minutes(again.clone())>
-                    "Γράψ’ το ξανά"
+                    "Write it again"
                 </button>
             </div>
         </div>
@@ -237,7 +237,7 @@ fn TranscriptPanel(detail: MeetingDetail) -> impl IntoView {
         view! {
             <div class="line" class:me=line.me>
                 <span class="soft small">{line.time}</span>
-                <p><strong>{if line.me { "Εγώ" } else { "Άλλοι" }}</strong>{line.text}</p>
+                <p><strong>{if line.me { "Me" } else { "Others" }}</strong>{line.text}</p>
             </div>
         }
     });
@@ -257,7 +257,7 @@ fn FilesPanel(id: String, detail: MeetingDetail) -> impl IntoView {
             <p class="soft path">{detail.folder}</p>
             <div class="row">
                 <button type="button" class="button" on:click=move |_| state.open("show_files", id.clone())>
-                    "Άνοιγμα φακέλου"
+                    "Open folder"
                 </button>
             </div>
         </div>

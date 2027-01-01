@@ -4,61 +4,23 @@ use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use minutiae_api::{Action, Line, Minutes, Status};
 use minutiae_core::meeting::{Segment, Speaker, Summary};
 
-const DAYS: [&str; 7] = [
-    "Δευτέρα",
-    "Τρίτη",
-    "Τετάρτη",
-    "Πέμπτη",
-    "Παρασκευή",
-    "Σάββατο",
-    "Κυριακή",
-];
-const MONTHS: [&str; 12] = [
-    "Ιανουαρίου",
-    "Φεβρουαρίου",
-    "Μαρτίου",
-    "Απριλίου",
-    "Μαΐου",
-    "Ιουνίου",
-    "Ιουλίου",
-    "Αυγούστου",
-    "Σεπτεμβρίου",
-    "Οκτωβρίου",
-    "Νοεμβρίου",
-    "Δεκεμβρίου",
-];
-
 /// The short and the full date, in the time zone of the computer.
 pub fn dates(time: Timestamp) -> (String, String) {
     format_dates(time.to_zoned_datetime(TimeZone::system()).datetime())
 }
 
 fn format_dates(time: DateTime) -> (String, String) {
-    let name = |names: &[&'static str], index: i8| {
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| names.get(index).copied())
-            .unwrap_or_default()
-    };
-    let month = name(&MONTHS, time.month() - 1);
-    let weekday = name(&DAYS, time.weekday().to_monday_zero_offset());
-    let short: String = month.chars().take(3).collect();
     (
-        format!("{} {short}", time.day()),
-        format!(
-            "{weekday} {} {month}, {:02}:{:02}",
-            time.day(),
-            time.hour(),
-            time.minute()
-        ),
+        time.strftime("%-d %b").to_string(),
+        time.strftime("%A %-d %B, %H:%M").to_string(),
     )
 }
 
 pub fn length(duration_ms: Option<u64>) -> String {
     match duration_ms {
         None => String::new(),
-        Some(ms) if ms < 60_000 => format!("{} δευτ.", ms / 1000),
-        Some(ms) => format!("{} λεπ.", (ms + 30_000) / 60_000),
+        Some(ms) if ms < 60_000 => format!("{} sec", ms / 1000),
+        Some(ms) => format!("{} min", (ms + 30_000) / 60_000),
     }
 }
 
@@ -95,13 +57,7 @@ pub fn minutes(summary: Summary) -> Minutes {
             .into_iter()
             .map(|item| Action {
                 task: item.task,
-                owner: item.owner.map(|owner| {
-                    if owner == "Me" {
-                        "Εγώ".into()
-                    } else {
-                        owner
-                    }
-                }),
+                owner: item.owner,
                 due: item.due,
             })
             .collect(),
@@ -116,18 +72,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dates_are_greek() {
+    fn dates_are_readable() {
         assert_eq!(
             format_dates(date(2026, 12, 29).at(10, 5, 0, 0)),
-            ("29 Δεκ".to_owned(), "Τρίτη 29 Δεκεμβρίου, 10:05".to_owned())
+            ("29 Dec".to_owned(), "Tuesday 29 December, 10:05".to_owned())
         );
-        assert_eq!(format_dates(date(2027, 1, 3).at(0, 0, 0, 0)).0, "3 Ιαν");
+        assert_eq!(format_dates(date(2027, 1, 3).at(0, 0, 0, 0)).0, "3 Jan");
     }
 
     #[test]
     fn lengths_are_short() {
         assert_eq!(length(None), "");
-        assert_eq!(length(Some(5_980)), "5 δευτ.");
-        assert_eq!(length(Some(181_700)), "3 λεπ.");
+        assert_eq!(length(Some(5_980)), "5 sec");
+        assert_eq!(length(Some(181_700)), "3 min");
     }
 }

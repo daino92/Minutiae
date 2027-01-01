@@ -57,7 +57,7 @@ impl MeetingStore {
         let id = loop {
             let id = MeetingId::from_start(started_at, attempt);
             let folder = self.folder(&id);
-            match fs::create_dir(&folder) {
+            match create_private_dir(&folder) {
                 Ok(()) => break id,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => attempt += 1,
                 Err(error) => return Err(Error::io(folder)(error)),
@@ -221,6 +221,15 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     })
 }
 
+/// Creates a folder that other users of the computer cannot open. On Windows
+/// the folder above it decides.
+fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
 /// Writes through a temporary file, so a crash never leaves half a file.
 pub(crate) fn write_file(
     path: &Path,
@@ -264,6 +273,21 @@ mod tests {
 
     fn time(text: &str) -> Timestamp {
         text.parse().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_users_cannot_open_a_meeting() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let store = MeetingStore::open(folder.path()).unwrap();
+        let meeting = store.create("private", Timestamp::UNIX_EPOCH).unwrap();
+        let mode = fs::metadata(store.folder(&meeting.id))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0);
     }
 
     #[test]

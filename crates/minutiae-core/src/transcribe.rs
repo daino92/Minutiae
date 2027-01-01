@@ -15,6 +15,10 @@ use crate::{
 /// treated as speech.
 const SPEECH_PEAK: f32 = 0.005;
 const SAMPLES_PER_MS: u64 = SAMPLE_RATE as u64 / 1000;
+/// Sound this much quieter than the loudest part of a sentence is background.
+const BACKGROUND: f32 = 0.05;
+/// How precisely the edges of a sentence are found.
+const EDGE_MS: u64 = 50;
 const MAX_THREADS: usize = 8;
 
 /// The language spoken in a meeting.
@@ -114,6 +118,7 @@ impl Transcriber {
             let end_ms = u64::try_from(segment.end_timestamp()).unwrap_or(0) * 10;
             let text = segment.to_str_lossy()?.trim().to_owned();
             if !text.is_empty() && has_speech(range(samples, start_ms, end_ms)) {
+                let (start_ms, end_ms) = spoken(samples, start_ms, end_ms);
                 segments.push(Segment {
                     speaker,
                     start_ms,
@@ -161,9 +166,37 @@ fn range(samples: &[f32], start_ms: u64, end_ms: u64) -> &[f32] {
     &samples[start..end.max(start)]
 }
 
+/// Moves the edges of a sentence to where the sound is.
+///
+/// Whisper often counts the silence before a sentence as part of it. The tracks
+/// are then merged in the wrong order.
+fn spoken(samples: &[f32], start_ms: u64, end_ms: u64) -> (u64, u64) {
+    let peak = |samples: &[f32]| samples.iter().fold(0_f32, |peak, s| peak.max(s.abs()));
+    let limit = SPEECH_PEAK.max(peak(range(samples, start_ms, end_ms)) * BACKGROUND);
+    let is_loud = |ms: &u64| peak(range(samples, *ms, end_ms.min(ms + EDGE_MS))) > limit;
+    let mut steps = (start_ms..end_ms).step_by(EDGE_MS as usize);
+    let Some(first) = steps.find(is_loud) else {
+        return (start_ms, end_ms);
+    };
+    let last = steps.filter(is_loud).last().unwrap_or(first);
+    (first, end_ms.min(last + EDGE_MS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sentence_starts_and_ends_with_its_sound() {
+        // Room noise for 10 s, speech from 4 s to 6 s.
+        let mut samples = vec![0.006; 160_000];
+        samples[64_000..96_000].fill(0.4);
+        assert_eq!(spoken(&samples, 0, 10_000), (4_000, 6_000));
+        assert_eq!(spoken(&samples, 4_500, 5_000), (4_500, 5_000));
+        // The end may lie after the last sample.
+        assert_eq!(spoken(&samples, 5_000, 12_000), (5_000, 6_000));
+        assert_eq!(spoken(&[0.0; 16_000], 0, 1_000), (0, 1_000));
+    }
 
     #[test]
     fn languages_are_checked() {

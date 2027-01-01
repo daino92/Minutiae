@@ -9,7 +9,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc::{Receiver, SyncSender, sync_channel},
     },
     thread::{self, JoinHandle},
@@ -65,6 +65,17 @@ pub struct TrackReport {
     pub device_error: Option<String>,
 }
 
+/// How loud a track is right now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackLevel {
+    /// The track.
+    pub track: Track,
+    /// The loudest sample since the last call, from 0 to 1.
+    pub peak: f32,
+    /// Whether anything was heard since the recording started.
+    pub heard: bool,
+}
+
 /// The result of a finished recording.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingReport {
@@ -108,6 +119,15 @@ impl Recording {
         self.tracks.iter().all(TrackRecording::is_healthy)
     }
 
+    /// The level of every track since the last call.
+    #[must_use]
+    pub fn levels(&self) -> Vec<TrackLevel> {
+        self.tracks
+            .iter()
+            .map(|recording| recording.health.level(recording.track))
+            .collect()
+    }
+
     /// Stops and completes the files.
     ///
     /// # Errors
@@ -143,7 +163,30 @@ enum Message {
 #[derive(Default)]
 struct Health {
     dropped: AtomicU64,
+    /// The peak since it was last read, in millionths.
+    peak: AtomicU32,
+    heard: AtomicBool,
     device_error: Mutex<Option<String>>,
+}
+
+impl Health {
+    /// Called from the audio callback, so it must not block.
+    fn note_peak(&self, samples: &[f32]) {
+        let peak = samples.iter().fold(0_f32, |peak, s| peak.max(s.abs()));
+        self.peak
+            .fetch_max((peak.min(1.0) * 1e6) as u32, Ordering::Relaxed);
+        if peak > SILENCE_PEAK {
+            self.heard.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn level(&self, track: Track) -> TrackLevel {
+        TrackLevel {
+            track,
+            peak: self.peak.swap(0, Ordering::Relaxed) as f32 / 1e6,
+            heard: self.heard.load(Ordering::Relaxed),
+        }
+    }
 }
 
 struct TrackRecording {
@@ -259,9 +302,11 @@ where
         let health = Arc::clone(health);
         move |data: &[T], _: &cpal::InputCallbackInfo| {
             let samples: Vec<f32> = data.iter().map(|s| f32::from_sample_(*s)).collect();
+            let samples = to_mono(&samples, channels);
+            health.note_peak(&samples);
             let buffer = Buffer {
                 arrived: started.elapsed(),
-                samples: to_mono(&samples, channels),
+                samples,
             };
             if messages.try_send(Message::Audio(buffer)).is_err() {
                 health.dropped.fetch_add(1, Ordering::Relaxed);
@@ -381,6 +426,19 @@ mod tests {
         assert!(samples[800] > 0.4);
         assert!(samples[8_000].abs() < 0.01);
         assert!(samples[15_200] > 0.4);
+    }
+
+    #[test]
+    fn a_level_is_read_once_but_heard_stays() {
+        let health = Health::default();
+        health.note_peak(&[0.0, 0.0]);
+        assert!(!health.level(Track::System).heard);
+        health.note_peak(&[0.1, -0.5]);
+        health.note_peak(&[0.2]);
+        let level = health.level(Track::System);
+        assert!((level.peak - 0.5).abs() < 1e-5 && level.heard);
+        let level = health.level(Track::System);
+        assert!(level.peak == 0.0 && level.heard);
     }
 
     #[test]

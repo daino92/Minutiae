@@ -26,6 +26,17 @@ pub enum Language {
     Code(String),
 }
 
+impl Language {
+    /// The code, or `auto`.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Auto => "auto",
+            Self::Code(code) => code,
+        }
+    }
+}
+
 impl std::str::FromStr for Language {
     type Err = Error;
 

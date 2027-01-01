@@ -14,16 +14,20 @@
 //! ```
 
 use std::{
-    env, fs, io,
+    env, fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use directories::{BaseDirs, ProjectDirs};
 use serde::Deserialize;
+use toml_edit::DocumentMut;
 
 use crate::{
     Error, Result,
     llm::{LlmConfig, Secret},
+    store::write_file,
+    transcribe::Language,
 };
 
 /// Overrides `llm.api_key`.
@@ -80,6 +84,48 @@ impl Config {
             llm.api_key = Some(Secret::new(key));
         }
         Ok(config)
+    }
+
+    /// Changes the folder and the language in the settings file. Everything
+    /// else in it, comments included, stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is invalid or cannot be written.
+    pub fn update(path: &Path, folder: &Path, language: &Language) -> Result<()> {
+        let invalid = |message: String| Error::Config {
+            path: path.to_owned(),
+            message,
+        };
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(Error::io(path)(error)),
+        };
+        let mut document: DocumentMut = text
+            .parse()
+            .map_err(|error: toml_edit::TomlError| invalid(error.message().to_owned()))?;
+        let folder = folder
+            .to_str()
+            .ok_or_else(|| invalid("the folder name is not valid text".to_owned()))?;
+        for (section, key, new) in [
+            ("storage", "folder", folder),
+            ("whisper", "language", language.as_str()),
+        ] {
+            let table = document
+                .entry(section)
+                .or_insert_with(toml_edit::table)
+                .as_table_like_mut()
+                .ok_or_else(|| invalid(format!("{section} is not a section")))?;
+            table.insert(key, toml_edit::value(new));
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(Error::io(parent))?;
+        }
+        write_file(path, |file| {
+            file.write_all(document.to_string().as_bytes())
+                .map_err(Error::io(path))
+        })
     }
 }
 
@@ -192,6 +238,28 @@ mod tests {
                 Err(Error::RelativeFolder(_))
             ));
         }
+    }
+
+    #[test]
+    fn an_update_keeps_the_key_and_the_comments() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("new").join("config.toml");
+        let chosen = folder.path().join("Meetings");
+        let greek = "el".parse().unwrap();
+        Config::update(&path, &chosen, &greek).unwrap();
+        fs::write(
+            &path,
+            "# mine\n[llm]\nurl = \"u\"\nmodel = \"m\"\napi_key = \"k\" # secret\n",
+        )
+        .unwrap();
+        Config::update(&path, &chosen, &greek).unwrap();
+
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# mine\n[llm]"), "{text}");
+        assert!(text.contains("api_key = \"k\" # secret"), "{text}");
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.storage.folder, Some(chosen));
+        assert_eq!(config.whisper.language.as_deref(), Some("el"));
     }
 
     #[test]

@@ -13,12 +13,15 @@ All must pass before a merge:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo check -p minutiae-ui --target wasm32-unknown-unknown
 ```
 
 ## Structure
 
 - `minutiae-core` holds all behaviour. It never prints, prompts or depends on a UI.
-- Front ends (`minutiae-cli`, later a GUI) are thin and depend on the core, never the reverse.
+- Front ends are thin and depend on the core, never the reverse: `minutiae-cli`, and `minutiae-desktop` (Tauri).
+- `minutiae-ui` (Leptos) runs in the webview as WebAssembly. It cannot use the core; it calls commands of `minutiae-desktop`, and both share the types in `minutiae-api`.
+- The webview never receives a secret. It may not open files or dialogs itself; the backend does.
 - Prefer one cross-platform crate. If platform code is unavoidable, keep it in one module behind `cfg(target_os)`.
 - Add a trait only where a second implementation exists or tests need a fake.
 
@@ -47,6 +50,7 @@ cargo test --workspace
 ## Privacy
 
 - Recording requires a `Consent` value. Never add a way around it.
+- The desktop app asks before each transcript that it sends to another computer, and names the computer.
 - Secrets use the `Secret` type, whose `Debug` output is redacted.
 - TLS certificates are always verified. A private CA is added through `ca_cert`.
 - Never log transcript text, summaries or keys.
@@ -54,6 +58,7 @@ cargo test --workspace
 ## Tests
 
 - Unit tests sit next to the code; tests across modules go in `tests/`.
+- Test recording in the bundled `.app`, opened from Finder or with `open`. Started from a terminal it gets the permissions of the terminal, and system audio is silent.
 - Tests need no microphone, network or model. Those that do are `#[ignore]` with a reason.
 
 ## Dependencies

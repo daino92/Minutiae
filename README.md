@@ -4,7 +4,7 @@
 
 A local-first meeting recorder, transcriber and summarizer for macOS and Windows, written in Rust.
 
-> **Status:** early development. Backend only; the user interface is not decided yet.
+> **Status:** early development. A desktop app and a command line tool.
 
 Get everyone's consent before you record. Recording people without it is illegal in many countries, and your employer may have rules of its own.
 
@@ -22,13 +22,22 @@ Video is not recorded yet. The two tracks tell you apart from the others, but no
 
 You need Rust, CMake and a C++ compiler. On Windows you also need LLVM (`libclang`).
 
+The desktop app is built with [Tauri](https://tauri.app) and [Leptos](https://leptos.dev). It also needs [Trunk](https://trunkrs.dev), the target `wasm32-unknown-unknown` and the Tauri command line tool, version 2:
+
 ```bash
-cargo build --release
+cd crates/minutiae-desktop
+cargo tauri build
+```
+
+The command line tool alone:
+
+```bash
+cargo build --release -p minutiae-cli
 ```
 
 Put a [Whisper model](https://huggingface.co/ggerganov/whisper.cpp) where `minutiae paths` says.
 
-## Use
+## Use the command line tool
 
 ```bash
 minutiae record "Weekly meeting"
@@ -38,7 +47,7 @@ minutiae summarize <id>
 minutiae show <id>
 ```
 
-macOS 14.6 or later asks for permission to use the microphone and to record system audio. The permission belongs to the terminal you run it from.
+macOS 14.6 or later asks for permission to use the microphone and to record system audio. The desktop app asks for itself. For the command line tool the permission belongs to the terminal you run it from, and most terminals cannot record system audio.
 
 ## Settings
 
@@ -58,7 +67,7 @@ model = "gemma3:4b"
 # ca_cert = "/path/ca.pem"   # for a server with a private certificate
 ```
 
-Each meeting gets a folder of its own inside `storage.folder`, with its audio, its transcript and its minutes (`minutes.md`). You can edit the minutes: summarizing again keeps the earlier file as `minutes-1.md`. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
+Each meeting gets a folder of its own inside `storage.folder`, with its audio, its transcript and its minutes (`minutes.md`). The desktop app changes the folder and the language for you, and asks before it sends a transcript to another computer. You can edit the minutes: summarizing again keeps the earlier file as `minutes-1.md`. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
 
 ## Development
 

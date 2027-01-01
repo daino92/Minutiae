@@ -1,0 +1,26 @@
+[package]
+name = "minutiae-desktop"
+description = "Desktop app of Minutiae"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "minutiae-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+jiff.workspace = true
+minutiae-api.workspace = true
+minutiae-core.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
+
+[lints]
+workspace = true

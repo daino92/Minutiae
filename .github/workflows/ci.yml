@@ -20,3 +20,4 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: cargo check -p minutiae-ui --target wasm32-unknown-unknown --locked

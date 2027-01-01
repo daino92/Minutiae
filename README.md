@@ -22,9 +22,12 @@ The two tracks tell you apart from the others, but not the others from each othe
 
 ## Try it on Windows
 
-Each push to `develop` builds an installer: open the latest run of [Windows installer](https://github.com/daino92/Minutiae/actions/workflows/installer.yml) while signed in to GitHub and download `minutiae-windows`. It installs for your user only, without administrator rights. It is not signed, so Windows warns about it.
+Each push to `develop` builds the app. Open the latest run of [Windows app](https://github.com/daino92/Minutiae/actions/workflows/installer.yml) while signed in to GitHub and download one of these:
 
-Then put [`ggml-small.bin`](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin) (466 MB) into `%LOCALAPPDATA%\Minutiae\data\models`; create the folder if it is missing.
+- `minutiae-windows-portable` needs no installation. Unpack all of it and open `Minutiae.exe`. Settings, models and meetings stay in `MinutiaeData` next to it, so you can move the whole folder or delete it.
+- `minutiae-windows` is an installer. It installs for your user only, without administrator rights, and keeps its files in `%LOCALAPPDATA%\Minutiae\data`.
+
+Neither is signed, so Windows warns about them. To transcribe, put [`ggml-small.bin`](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin) (466 MB) into the folder `models` inside `MinutiaeData` or `data`; create it if it is missing.
 
 ## Build
 

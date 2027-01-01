@@ -1,4 +1,4 @@
-name: Windows installer
+name: Windows app
 
 on:
   push:
@@ -61,6 +61,33 @@ jobs:
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
           $picture.Save("$env:RUNNER_TEMP\window.png")
           Stop-Process $app
+      - name: Make and open the portable app
+        shell: pwsh
+        run: |
+          $folder = "$env:RUNNER_TEMP\portable"
+          New-Item -ItemType Directory "$folder\MinutiaeData\models" | Out-Null
+          Copy-Item target/release/minutiae-desktop.exe "$folder\Minutiae.exe"
+          @'
+          Transcription needs a model. Download this file (466 MB) into this folder:
+          https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+          '@ | Set-Content "$folder\MinutiaeData\models\READ ME.txt"
+          # Opened from a copy, so that the download holds no files of this test.
+          $copy = "$env:RUNNER_TEMP\portable test"
+          Copy-Item $folder $copy -Recurse
+          $app = Start-Process "$copy\Minutiae.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)." }
+          if (-not $app.MainWindowTitle) { throw 'The app has no window.' }
+          if (-not (Test-Path "$copy\MinutiaeData\meetings")) { throw 'The app keeps its files elsewhere.' }
+          Stop-Process $app
+          "Portable app works"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minutiae-windows-portable
+          path: ${{ runner.temp }}/portable
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: minutiae-windows

@@ -162,6 +162,12 @@ fn NewRecording() -> impl IntoView {
     let state = expect_context::<AppState>();
     let title = RwSignal::new(String::new());
     let agreed = RwSignal::new(false);
+    let video = RwSignal::new(false);
+    let can_record_video = move || {
+        state
+            .settings
+            .with(|settings| settings.as_ref().is_some_and(|s| s.video_supported))
+    };
     let input = NodeRef::<Input>::new();
     focus_on_open(input);
     view! {
@@ -172,11 +178,17 @@ fn NewRecording() -> impl IntoView {
                 on:submit=move |event| {
                     event.prevent_default();
                     if agreed.get_untracked() {
-                        state.start_recording(title.get_untracked(), true);
+                        state.start_recording(title.get_untracked(), true, video.get_untracked());
                     }
                 }
             >
                 <label>"Title"<input node_ref=input class="field" placeholder="Meeting" bind:value=title /></label>
+                {move || can_record_video().then(|| view! {
+                    <label class="check">
+                        <input type="checkbox" bind:checked=video />
+                        "Record video too. Next, macOS asks which window, app or screen."
+                    </label>
+                })}
                 <label class="check">
                     <input type="checkbox" bind:checked=agreed />
                     "All participants know and agree that this meeting is recorded."

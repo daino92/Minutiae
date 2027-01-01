@@ -251,11 +251,20 @@ fn FilesPanel(id: String, detail: MeetingDetail) -> impl IntoView {
         .files
         .into_iter()
         .map(|name| view! { <li>{name}</li> });
+    let video = id.clone();
+    let video = detail.has_video.then(|| {
+        view! {
+            <button type="button" class="button" on:click=move |_| state.open("open_video", video.clone())>
+                "Play video"
+            </button>
+        }
+    });
     view! {
         <div class="panel">
             <ul>{files.collect_view()}</ul>
             <p class="soft path">{detail.folder}</p>
             <div class="row">
+                {video}
                 <button type="button" class="button" on:click=move |_| state.open("show_files", id.clone())>
                     "Open folder"
                 </button>

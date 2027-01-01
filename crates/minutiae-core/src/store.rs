@@ -4,6 +4,7 @@
 //! <root>/<meeting id>/meeting.json
 //!                     microphone.wav
 //!                     system.wav
+//!                     video.mp4
 //!                     transcript.json
 //!                     summary.json
 //!                     minutes.md
@@ -25,6 +26,7 @@ use crate::{
 };
 
 const MEETING_FILE: &str = "meeting.json";
+const VIDEO_FILE: &str = "video.mp4";
 const TRANSCRIPT_FILE: &str = "transcript.json";
 const SUMMARY_FILE: &str = "summary.json";
 const MINUTES_FILE: &str = "minutes.md";
@@ -135,6 +137,12 @@ impl MeetingStore {
     #[must_use]
     pub fn track_path(&self, id: &MeetingId, track: Track) -> PathBuf {
         self.folder(id).join(track.file_name())
+    }
+
+    /// Where the movie of the meeting is stored. The file may not exist.
+    #[must_use]
+    pub fn video_path(&self, id: &MeetingId) -> PathBuf {
+        self.folder(id).join(VIDEO_FILE)
     }
 
     /// Writes the transcript.

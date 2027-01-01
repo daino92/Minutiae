@@ -5,12 +5,15 @@
 
 use std::{fs, thread};
 
-use minutiae_api::{MeetingDetail, MeetingItem, Model, RecordingStatus, Settings, Status};
+use minutiae_api::{
+    MeetingDetail, MeetingItem, Model, RecordingStatus, Settings, Status, Stopped, Video,
+};
 use minutiae_core::{
     Error,
     meeting::{Meeting, MeetingId, Track},
     recorder::Consent,
     store::MeetingStore,
+    video::{VideoSource, VideoState},
 };
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -81,6 +84,7 @@ pub fn meeting(state: State<'_, AppState>, id: &str) -> Answer<MeetingDetail> {
         .collect();
     files.sort();
     Ok(MeetingDetail {
+        has_video: store.video_path(&id).exists(),
         minutes: store.load_summary(&id).map_err(text)?.map(view::minutes),
         lines: store
             .load_transcript(&id)
@@ -95,12 +99,15 @@ pub fn meeting(state: State<'_, AppState>, id: &str) -> Answer<MeetingDetail> {
     })
 }
 
+/// Starts a recording. With `video`, the user first chooses what is recorded.
+/// Returns whether a recording is running; it is not if they cancel.
 #[tauri::command(async)]
 pub fn start_recording(
     state: State<'_, AppState>,
     title: &str,
     everyone_agreed: bool,
-) -> Answer<()> {
+    video: bool,
+) -> Answer<bool> {
     if !everyone_agreed {
         return Err("Everyone has to agree first.".to_owned());
     }
@@ -108,19 +115,35 @@ pub fn start_recording(
         "" => "Meeting",
         title => title,
     };
+    if state.has_recording() {
+        return Ok(true);
+    }
+    let source = if video {
+        let Some(source) = VideoSource::choose().map_err(text)? else {
+            return Ok(false);
+        };
+        Some(source)
+    } else {
+        None
+    };
     state
-        .start_recording(title, Consent::confirmed_by_user())
-        .map_err(text)
+        .start_recording(title, Consent::confirmed_by_user(), source.as_ref())
+        .map_err(text)?;
+    Ok(true)
 }
 
 /// Ends the recording and starts to transcribe it.
 #[tauri::command(async)]
-pub fn stop_recording(app: AppHandle) -> Answer<Option<String>> {
-    let id = app.state::<AppState>().stop_recording().map_err(text)?;
-    if let Some(id) = &id {
-        spawn(&app, id.clone(), Task::Transcribe);
-    }
-    Ok(id.map(|id| id.to_string()))
+pub fn stop_recording(app: AppHandle) -> Answer<Option<Stopped>> {
+    let Some(ended) = app.state::<AppState>().stop_recording().map_err(text)? else {
+        return Ok(None);
+    };
+    let id = ended.id.to_string();
+    spawn(&app, ended.id, Task::Transcribe);
+    Ok(Some(Stopped {
+        id,
+        video_error: ended.video_error,
+    }))
 }
 
 #[tauri::command(async)]
@@ -143,6 +166,11 @@ pub fn recording_status(state: State<'_, AppState>) -> Option<RecordingStatus> {
         me_heard,
         others_heard,
         healthy: status.healthy,
+        video: status.video.map(|video| match video {
+            VideoState::Recording => Video::Recording,
+            VideoState::WindowClosed => Video::WindowClosed,
+            VideoState::Failed(reason) => Video::Failed(reason),
+        }),
     })
 }
 
@@ -186,6 +214,14 @@ pub fn open_minutes(app: AppHandle, state: State<'_, AppState>, id: &str) -> Ans
 }
 
 #[tauri::command(async)]
+pub fn open_video(app: AppHandle, state: State<'_, AppState>, id: &str) -> Answer<()> {
+    let path = state.store().map_err(text)?.video_path(&parse(id)?);
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(text)
+}
+
+#[tauri::command(async)]
 pub fn show_files(app: AppHandle, state: State<'_, AppState>, id: &str) -> Answer<()> {
     let folder = state.store().map_err(text)?.folder(&parse(id)?);
     app.opener()
@@ -210,6 +246,7 @@ pub fn settings(state: State<'_, AppState>) -> Answer<Settings> {
         folder: state.meetings_folder().map_err(text)?.display().to_string(),
         language: config.whisper.language.unwrap_or_else(|| "auto".to_owned()),
         model,
+        video_supported: VideoSource::is_supported(),
     })
 }
 

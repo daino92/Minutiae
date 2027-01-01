@@ -2,7 +2,7 @@
 
 use gloo_timers::future::TimeoutFuture;
 use leptos::{prelude::*, task::spawn_local};
-use minutiae_api::{MeetingDetail, MeetingItem, RecordingStatus, Settings, Status};
+use minutiae_api::{MeetingDetail, MeetingItem, RecordingStatus, Settings, Status, Stopped};
 use wasm_bindgen::JsValue;
 
 use crate::bridge::call;
@@ -154,14 +154,17 @@ impl AppState {
         }
     }
 
-    pub fn start_recording(self, title: String, everyone_agreed: bool) {
+    pub fn start_recording(self, title: String, everyone_agreed: bool, video: bool) {
         self.dialog.set(None);
         self.act(async move {
             let arguments = [
                 ("title", title.into()),
                 ("everyoneAgreed", everyone_agreed.into()),
+                ("video", video.into()),
             ];
-            call::<()>("start_recording", &arguments).await?;
+            if !call::<bool>("start_recording", &arguments).await? {
+                return Ok(());
+            }
             self.recording.set(call("recording_status", &[]).await?);
             self.page.set(Page::Recording);
             self.load_meetings().await
@@ -170,14 +173,19 @@ impl AppState {
 
     pub fn stop_recording(self) {
         self.act(async move {
-            let stopped = call::<Option<String>>("stop_recording", &[]).await;
+            let stopped = call::<Option<Stopped>>("stop_recording", &[]).await;
             self.recording.set(None);
             self.page.set(Page::Meetings);
             self.load_meetings().await?;
-            if let Some(id) = stopped? {
-                self.select(id);
-            }
-            Ok(())
+            let Some(stopped) = stopped? else {
+                return Ok(());
+            };
+            self.select(stopped.id);
+            stopped.video_error.map_or(Ok(()), |reason| {
+                Err(format!(
+                    "The audio is complete, but the video is not: {reason}"
+                ))
+            })
         });
     }
 

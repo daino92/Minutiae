@@ -13,5 +13,6 @@ pub mod recorder;
 pub mod store;
 pub mod summarize;
 pub mod transcribe;
+pub mod video;
 
 pub use error::{Error, Result};

@@ -66,6 +66,12 @@ pub enum Error {
     /// The thread that writes a track stopped unexpectedly.
     #[error("the writer of the {0} track stopped unexpectedly")]
     WriterStopped(Track),
+    /// Video cannot be recorded on this computer.
+    #[error("video recording needs macOS 15 or later")]
+    VideoUnsupported,
+    /// The operating system refused to record video.
+    #[error("cannot record video: {0}")]
+    Video(String),
     /// The meeting has no audio.
     #[error("meeting {0} has no audio")]
     NoAudio(MeetingId),

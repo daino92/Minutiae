@@ -221,13 +221,18 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     })
 }
 
-/// Creates a folder that other users of the computer cannot open. On Windows
-/// the folder above it decides.
+/// Creates a folder that other users of the computer cannot open.
+#[cfg(unix)]
 fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
+    use std::os::unix::fs::DirBuilderExt;
+
+    fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+/// Creates a folder. On Windows it inherits who may open it from its parent.
+#[cfg(not(unix))]
+fn create_private_dir(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
 }
 
 /// Writes through a temporary file, so a crash never leaves half a file.

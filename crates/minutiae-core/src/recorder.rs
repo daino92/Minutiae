@@ -8,7 +8,7 @@
 use std::{
     path::Path,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc::{Receiver, SyncSender, sync_channel},
     },
@@ -32,6 +32,8 @@ use crate::{
 const QUEUE_BUFFERS: usize = 1024;
 /// A shorter lag is normal jitter; a longer one is filled with silence.
 const MAX_LAG: Duration = Duration::from_millis(250);
+/// How long to wait for the microphone before the clock starts without it.
+const MICROPHONE_WAIT: Duration = Duration::from_secs(3);
 const FLUSH_INTERVAL: Duration = Duration::from_secs(5);
 /// Anything quieter is digital silence.
 const SILENCE_PEAK: f32 = 1e-4;
@@ -85,6 +87,12 @@ pub struct RecordingReport {
     pub tracks: Vec<TrackReport>,
 }
 
+/// The moment that is zero in every track. Audio from before it is left out.
+///
+/// It is set by the first sound of the microphone, so that the time a device
+/// needs to start, or the user to give permission, is not part of the meeting.
+type Clock = Arc<OnceLock<Instant>>;
+
 /// A recording in progress. Dropping it stops the devices.
 pub struct Recording {
     started: Instant,
@@ -98,11 +106,17 @@ impl Recording {
     ///
     /// Fails if a device is missing, refuses to start or has no permission.
     pub fn start(store: &MeetingStore, id: &MeetingId, _consent: Consent) -> Result<Self> {
-        let started = Instant::now();
+        let clock = Clock::default();
         let tracks = Track::ALL
             .into_iter()
-            .map(|track| TrackRecording::start(track, &store.track_path(id, track), started))
+            .map(|track| TrackRecording::start(track, &store.track_path(id, track), &clock))
             .collect::<Result<_>>()?;
+        let asked = Instant::now();
+        while clock.get().is_none() && asked.elapsed() < MICROPHONE_WAIT {
+            thread::sleep(Duration::from_millis(10));
+        }
+        // A muted microphone gives only silence, but the others still count.
+        let started = *clock.get_or_init(Instant::now);
         Ok(Self { started, tracks })
     }
 
@@ -170,14 +184,17 @@ struct Health {
 }
 
 impl Health {
-    /// Called from the audio callback, so it must not block.
-    fn note_peak(&self, samples: &[f32]) {
+    /// Returns whether the samples are more than digital silence. Called from
+    /// the audio callback, so it must not block.
+    fn note_peak(&self, samples: &[f32]) -> bool {
         let peak = samples.iter().fold(0_f32, |peak, s| peak.max(s.abs()));
         self.peak
             .fetch_max((peak.min(1.0) * 1e6) as u32, Ordering::Relaxed);
-        if peak > SILENCE_PEAK {
+        let is_sound = peak > SILENCE_PEAK;
+        if is_sound {
             self.heard.store(true, Ordering::Relaxed);
         }
+        is_sound
     }
 
     fn level(&self, track: Track) -> TrackLevel {
@@ -198,7 +215,7 @@ struct TrackRecording {
 }
 
 impl TrackRecording {
-    fn start(track: Track, path: &Path, started: Instant) -> Result<Self> {
+    fn start(track: Track, path: &Path, clock: &Clock) -> Result<Self> {
         let device_error = |source| Error::AudioDevice { track, source };
         let host = cpal::default_host();
         let device = match track {
@@ -219,7 +236,7 @@ impl TrackRecording {
 
         let (messages, inbox) = sync_channel(QUEUE_BUFFERS);
         let health = Arc::new(Health::default());
-        let stream = open_stream(&device, &config, started, messages.clone(), &health)
+        let stream = open_stream(track, &device, &config, clock, messages.clone(), &health)
             .map_err(device_error)?;
 
         let rate = config.sample_rate();
@@ -270,26 +287,30 @@ impl TrackRecording {
 }
 
 fn open_stream(
+    track: Track,
     device: &cpal::Device,
     config: &SupportedStreamConfig,
-    started: Instant,
+    clock: &Clock,
     messages: SyncSender<Message>,
     health: &Arc<Health>,
 ) -> std::result::Result<Stream, cpal::Error> {
     match config.sample_format() {
-        SampleFormat::F32 => open_typed::<f32>(device, config, started, messages, health),
-        SampleFormat::I16 => open_typed::<i16>(device, config, started, messages, health),
-        SampleFormat::I24 => open_typed::<cpal::I24>(device, config, started, messages, health),
-        SampleFormat::I32 => open_typed::<i32>(device, config, started, messages, health),
-        SampleFormat::U8 => open_typed::<u8>(device, config, started, messages, health),
+        SampleFormat::F32 => open_typed::<f32>(track, device, config, clock, messages, health),
+        SampleFormat::I16 => open_typed::<i16>(track, device, config, clock, messages, health),
+        SampleFormat::I24 => {
+            open_typed::<cpal::I24>(track, device, config, clock, messages, health)
+        }
+        SampleFormat::I32 => open_typed::<i32>(track, device, config, clock, messages, health),
+        SampleFormat::U8 => open_typed::<u8>(track, device, config, clock, messages, health),
         _ => Err(ErrorKind::UnsupportedConfig.into()),
     }
 }
 
 fn open_typed<T>(
+    track: Track,
     device: &cpal::Device,
     config: &SupportedStreamConfig,
-    started: Instant,
+    clock: &Clock,
     messages: SyncSender<Message>,
     health: &Arc<Health>,
 ) -> std::result::Result<Stream, cpal::Error>
@@ -300,14 +321,15 @@ where
     let channels = config.channels();
     let on_audio = {
         let health = Arc::clone(health);
+        let clock = Arc::clone(clock);
         move |data: &[T], _: &cpal::InputCallbackInfo| {
             let samples: Vec<f32> = data.iter().map(|s| f32::from_sample_(*s)).collect();
             let samples = to_mono(&samples, channels);
-            health.note_peak(&samples);
-            let buffer = Buffer {
-                arrived: started.elapsed(),
-                samples,
+            let is_sound = health.note_peak(&samples);
+            let Some(arrived) = arrival(&clock, track == Track::Microphone && is_sound) else {
+                return;
             };
+            let buffer = Buffer { arrived, samples };
             if messages.try_send(Message::Audio(buffer)).is_err() {
                 health.dropped.fetch_add(1, Ordering::Relaxed);
             }
@@ -329,6 +351,14 @@ where
         }
     };
     device.build_input_stream((*config).into(), on_audio, on_error, None)
+}
+
+/// The time on the clock, or `None` while it has not started.
+fn arrival(clock: &OnceLock<Instant>, starts_clock: bool) -> Option<Duration> {
+    if starts_clock {
+        clock.get_or_init(Instant::now);
+    }
+    clock.get().map(Instant::elapsed)
 }
 
 /// Stores a track until told to finish. Returns whether anything was heard.
@@ -426,6 +456,17 @@ mod tests {
         assert!(samples[800] > 0.4);
         assert!(samples[8_000].abs() < 0.01);
         assert!(samples[15_200] > 0.4);
+    }
+
+    #[test]
+    fn only_the_microphone_starts_the_clock() {
+        let clock = OnceLock::new();
+        assert_eq!(arrival(&clock, false), None);
+        assert!(arrival(&clock, true).unwrap() < Duration::from_millis(100));
+        let started = *clock.get().unwrap();
+        assert!(arrival(&clock, false).is_some());
+        arrival(&clock, true);
+        assert_eq!(clock.get(), Some(&started));
     }
 
     #[test]

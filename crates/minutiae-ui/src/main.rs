@@ -186,7 +186,7 @@ fn NewRecording() -> impl IntoView {
                 {move || can_record_video().then(|| view! {
                     <label class="check">
                         <input type="checkbox" bind:checked=video />
-                        "Record video too. Next, macOS asks which window, app or screen."
+                        "Record video too. Next, you choose which window or screen."
                     </label>
                 })}
                 <label class="check">

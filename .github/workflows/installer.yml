@@ -1,0 +1,74 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Without this, Whisper uses every instruction of the build computer and
+      # crashes on one that lacks them. Now it needs AVX2, common since 2013.
+      GGML_NATIVE: "OFF"
+      TRUNK_VERSION: v0.22.3
+      TRUNK_SHA256: 6ad38793f25fc47ca1c7c9722a944b0708a9faaa2207b1e51dc37d31476545ac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trunk
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o trunk.zip "https://github.com/trunk-rs/trunk/releases/download/$TRUNK_VERSION/trunk-x86_64-pc-windows-msvc.zip"
+          echo "$TRUNK_SHA256 *trunk.zip" | sha256sum --check
+          unzip -q trunk.zip -d trunk
+          cygpath -w "$PWD/trunk" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: crates/minutiae-desktop
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis -- --locked
+      - name: Check that no runtime library is missing
+        run: |
+          if grep -aoiE '(vcruntime|msvcp|vcomp)[0-9_]*\.dll' target/release/minutiae-desktop.exe | sort -u | grep .; then
+            echo "The program needs these files, which Windows may not have." >&2
+            exit 1
+          fi
+      - name: Install and open
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $app = Start-Process "$env:LOCALAPPDATA\Minutiae\minutiae-desktop.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)." }
+          "Window: '$($app.MainWindowTitle)'"
+          if (-not $app.MainWindowTitle) { throw 'The app has no window.' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$env:RUNNER_TEMP\window.png")
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minutiae-windows
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshot
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7

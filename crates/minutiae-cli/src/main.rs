@@ -122,7 +122,7 @@ fn record(store: &MeetingStore, title: &str) -> Result<()> {
     }
 
     let mut meeting = store.create(title, Timestamp::now())?;
-    let recording = match Recording::start(store, &meeting.id, Consent::confirmed_by_user()) {
+    let recording = match Recording::start(store, &meeting.id, Consent::confirmed_by_user(), None) {
         Ok(recording) => recording,
         Err(error) => {
             // Nothing was recorded, so leave no empty meeting behind.

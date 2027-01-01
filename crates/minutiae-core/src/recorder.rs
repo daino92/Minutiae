@@ -26,6 +26,7 @@ use crate::{
     audio::{TrackWriter, to_mono},
     meeting::{MeetingId, Track},
     store::MeetingStore,
+    video::{VideoRecording, VideoSource, VideoState},
 };
 
 /// Buffers that may wait for the writer: several seconds of audio.
@@ -85,6 +86,8 @@ pub struct RecordingReport {
     pub duration_ms: u64,
     /// One report per track.
     pub tracks: Vec<TrackReport>,
+    /// Why the movie is missing or ends early, if it does.
+    pub video_error: Option<String>,
 }
 
 /// The moment that is zero in every track. Audio from before it is left out.
@@ -97,15 +100,24 @@ type Clock = Arc<OnceLock<Instant>>;
 pub struct Recording {
     started: Instant,
     tracks: Vec<TrackRecording>,
+    /// The movie, or why it could not start.
+    video: Option<std::result::Result<VideoRecording, String>>,
 }
 
 impl Recording {
-    /// Starts recording all tracks of the meeting.
+    /// Starts recording all tracks of the meeting, and a movie if `video` is
+    /// given. Trouble with the movie never stops the audio; see
+    /// [`video_state`](Self::video_state).
     ///
     /// # Errors
     ///
     /// Fails if a device is missing, refuses to start or has no permission.
-    pub fn start(store: &MeetingStore, id: &MeetingId, _consent: Consent) -> Result<Self> {
+    pub fn start(
+        store: &MeetingStore,
+        id: &MeetingId,
+        _consent: Consent,
+        video: Option<&VideoSource>,
+    ) -> Result<Self> {
         let clock = Clock::default();
         let tracks = Track::ALL
             .into_iter()
@@ -117,7 +129,23 @@ impl Recording {
         }
         // A muted microphone gives only silence, but the others still count.
         let started = *clock.get_or_init(Instant::now);
-        Ok(Self { started, tracks })
+        let video = video.map(|source| {
+            VideoRecording::start(source, &store.video_path(id)).map_err(|error| error.to_string())
+        });
+        Ok(Self {
+            started,
+            tracks,
+            video,
+        })
+    }
+
+    /// How the movie stands, if there is one.
+    #[must_use]
+    pub fn video_state(&self) -> Option<VideoState> {
+        self.video.as_ref().map(|video| match video {
+            Ok(video) => video.state(),
+            Err(reason) => VideoState::Failed(reason.clone()),
+        })
     }
 
     /// Time since the start.
@@ -155,9 +183,16 @@ impl Recording {
             .into_iter()
             .map(|track| track.stop(length))
             .collect();
+        let video_error = self
+            .video
+            .and_then(|video| match video.map(VideoRecording::stop) {
+                Ok(VideoState::Failed(reason)) | Err(reason) => Some(reason),
+                Ok(VideoState::Recording | VideoState::WindowClosed) => None,
+            });
         Ok(RecordingReport {
             duration_ms: u64::try_from(length.as_millis()).unwrap_or(u64::MAX),
             tracks: results.into_iter().collect::<Result<_>>()?,
+            video_error,
         })
     }
 }

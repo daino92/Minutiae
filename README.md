@@ -16,7 +16,9 @@ Get everyone's consent before you record. Recording people without it is illegal
 | Transcribe | Whisper, in process | No |
 | Summarize | Any OpenAI-compatible server, such as Ollama with Gemma | Only if you configure a remote server |
 
-Video is not recorded yet. The two tracks tell you apart from the others, but not the others from each other. Use headphones, or the microphone also hears the other participants. A headset that macOS shows as one device for both sound and microphone, as some USB headsets are, cannot be used as the output yet; recording refuses to start.
+With “Record video too”, macOS 15 or later also writes `video.mp4`. The system asks which window, app or screen to record, and Minutiae sees only that. The movie holds both sides of the conversation. A whole screen takes very roughly 600 MB an hour. Windows and the command line tool record audio only.
+
+The two tracks tell you apart from the others, but not the others from each other. Use headphones, or the microphone also hears the other participants. A headset that macOS shows as one device for both sound and microphone, as some USB headsets are, cannot be used as the output yet; recording refuses to start.
 
 ## Build
 

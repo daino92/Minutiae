@@ -1,6 +1,7 @@
 //! The page of the recording in progress.
 
 use leptos::prelude::*;
+use minutiae_api::Video;
 
 use crate::state::AppState;
 
@@ -15,24 +16,40 @@ pub fn RecordingPage() -> impl IntoView {
         let seconds = status().map_or(0, |status| status.seconds);
         format!("{:02}:{:02}", seconds / 60, seconds % 60)
     };
+    let kind = move || {
+        let video = status().and_then(|status| status.video);
+        if video == Some(Video::Recording) {
+            "Recording audio and video"
+        } else {
+            "Recording audio"
+        }
+    };
     let warning = move || {
         let status = status()?;
         let late = status.seconds >= SILENCE_SECONDS;
         let text = if !status.healthy {
-            "One track stopped recording. End this recording and start a new one."
+            "One track stopped recording. End this recording and start a new one.".to_owned()
         } else if late && !status.me_heard {
-            "Your microphone is silent. Check the device and the microphone permission."
+            "Your microphone is silent. Check the device and the microphone permission.".to_owned()
         } else if late && !status.others_heard {
-            "The others are silent. If they are talking now, check the permission to record system audio."
+            "The others are silent. If they are talking now, check the permission to record system audio.".to_owned()
         } else {
-            return None;
+            match status.video? {
+                Video::Recording => return None,
+                Video::WindowClosed => {
+                    "The recorded window is closed. The audio goes on, and the video continues when the window opens again.".to_owned()
+                }
+                Video::Failed(reason) => {
+                    format!("The video stopped, but the audio goes on. {reason}")
+                }
+            }
         };
         Some(view! { <p class="warning" role="alert">{text}</p> })
     };
     view! {
         <section class="record" aria-label="Recording">
             <div>
-                <p class="live"><span class="dot"></span>"Recording audio"</p>
+                <p class="live"><span class="dot"></span>{kind}</p>
                 <p class="clock">{clock}</p>
                 <h2>{move || status().map(|status| status.title)}</h2>
             </div>

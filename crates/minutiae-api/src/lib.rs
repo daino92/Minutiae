@@ -53,6 +53,8 @@ pub struct MeetingDetail {
     pub files: Vec<String>,
     /// The folder of its files.
     pub folder: String,
+    /// Whether there is a movie of it.
+    pub has_video: bool,
 }
 
 /// The minutes of a meeting.
@@ -109,6 +111,28 @@ pub struct RecordingStatus {
     pub others_heard: bool,
     /// Whether both tracks are still being recorded.
     pub healthy: bool,
+    /// The movie, if there is one.
+    pub video: Option<Video>,
+}
+
+/// How the movie of a recording stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Video {
+    /// It is being recorded.
+    Recording,
+    /// Every chosen window is closed.
+    WindowClosed,
+    /// It stopped for this reason.
+    Failed(String),
+}
+
+/// A recording that just ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stopped {
+    /// Id of its meeting.
+    pub id: String,
+    /// Why the movie is missing or ends early, if it does.
+    pub video_error: Option<String>,
 }
 
 /// The settings that the user interface shows.
@@ -120,6 +144,8 @@ pub struct Settings {
     pub language: String,
     /// The language model, if one is set.
     pub model: Option<Model>,
+    /// Whether this computer can record video.
+    pub video_supported: bool,
 }
 
 /// The language model in use.

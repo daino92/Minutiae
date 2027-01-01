@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             commands::transcribe,
             commands::summarize,
             commands::open_minutes,
+            commands::open_video,
             commands::show_files,
             commands::settings,
             commands::choose_folder,

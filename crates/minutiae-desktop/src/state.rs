@@ -16,6 +16,7 @@ use minutiae_core::{
     store::MeetingStore,
     summarize::summarize,
     transcribe::{Language, Transcriber},
+    video::{VideoSource, VideoState},
 };
 
 /// Work that takes a while.
@@ -48,6 +49,15 @@ pub struct ActiveStatus {
     pub seconds: u64,
     pub levels: Vec<TrackLevel>,
     pub healthy: bool,
+    pub video: Option<VideoState>,
+}
+
+/// A recording that just ended.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub id: MeetingId,
+    /// Why the movie is missing or ends early, if it does.
+    pub video_error: Option<String>,
 }
 
 /// Shared by all commands.
@@ -91,14 +101,19 @@ impl AppState {
     }
 
     /// Starts a recording. Does nothing if one is already running.
-    pub fn start_recording(&self, title: &str, consent: Consent) -> Result<()> {
+    pub fn start_recording(
+        &self,
+        title: &str,
+        consent: Consent,
+        video: Option<&VideoSource>,
+    ) -> Result<()> {
         let mut active = lock(&self.active);
         if active.is_some() {
             return Ok(());
         }
         let store = self.store()?;
         let meeting = store.create(title, Timestamp::now())?;
-        match Recording::start(&store, &meeting.id, consent) {
+        match Recording::start(&store, &meeting.id, consent, video) {
             Ok(recording) => {
                 *active = Some(Active {
                     store,
@@ -115,8 +130,8 @@ impl AppState {
         }
     }
 
-    /// Ends the recording, if there is one, and returns its meeting.
-    pub fn stop_recording(&self) -> Result<Option<MeetingId>> {
+    /// Ends the recording, if there is one.
+    pub fn stop_recording(&self) -> Result<Option<Ended>> {
         let Some(Active {
             store,
             mut meeting,
@@ -125,9 +140,13 @@ impl AppState {
         else {
             return Ok(None);
         };
-        meeting.duration_ms = Some(recording.stop()?.duration_ms);
+        let report = recording.stop()?;
+        meeting.duration_ms = Some(report.duration_ms);
         store.save(&meeting)?;
-        Ok(Some(meeting.id))
+        Ok(Some(Ended {
+            id: meeting.id,
+            video_error: report.video_error,
+        }))
     }
 
     pub fn recording_status(&self) -> Option<ActiveStatus> {
@@ -136,7 +155,12 @@ impl AppState {
             seconds: active.recording.elapsed().as_secs(),
             levels: active.recording.levels(),
             healthy: active.recording.is_healthy(),
+            video: active.recording.video_state(),
         })
+    }
+
+    pub fn has_recording(&self) -> bool {
+        lock(&self.active).is_some()
     }
 
     pub fn is_recording(&self, id: &MeetingId) -> bool {

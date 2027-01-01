@@ -11,15 +11,12 @@ use leptos::{
     prelude::*,
     web_sys::HtmlElement,
 };
-use meetings::MeetingsPage;
+use meetings::{MeetingList, MeetingPage};
 use recording::RecordingPage;
 use settings::SettingsPage;
 use state::{AppState, Dialog, Page};
 use wasm_bindgen::JsCast;
 
-const MEETINGS_ICON: &str = "M4 5h14M4 11h14M4 17h9";
-const RECORDING_ICON: &str =
-    "M11 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a6 6 0 0 0 12 0M11 17v3";
 const SETTINGS_ICON: &str = "M4 6h8M16 6h2M4 16h2M10 16h8M12 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
 
 fn main() {
@@ -32,17 +29,8 @@ fn App() -> impl IntoView {
     provide_context(state);
     state.start();
 
-    let query = RwSignal::new(String::new());
-    let recording = Memo::new(move |_| state.recording.with(Option::is_some));
-    let new_recording = move |_| {
-        if recording.get_untracked() {
-            state.page.set(Page::Recording);
-        } else {
-            state.dialog.set(Some(Dialog::NewRecording));
-        }
-    };
     let page = move || match state.page.get() {
-        Page::Meetings => view! { <MeetingsPage query /> }.into_any(),
+        Page::Meetings => view! { <MeetingPage /> }.into_any(),
         Page::Recording => view! { <RecordingPage /> }.into_any(),
         Page::Settings => view! { <SettingsPage /> }.into_any(),
     };
@@ -64,60 +52,91 @@ fn App() -> impl IntoView {
     };
     view! {
         <div class="app">
-            <header class="top">
-                <span class="brand"><Logo />"Minutiae"</span>
-                <input
-                    type="search"
-                    class="search"
-                    placeholder="Search titles"
-                    aria-label="Search titles"
-                    bind:value=query
-                    on:focus=move |_| state.page.set(Page::Meetings)
-                />
-                <button type="button" class="button main" on:click=new_recording>
-                    {move || if recording.get() { "Show recording" } else { "New recording" }}
-                </button>
-            </header>
-            <div class="body">
-                <nav class="rail" aria-label="Main menu">
-                    <RailButton page=Page::Meetings label="Meetings" icon=MEETINGS_ICON />
-                    {move || recording.get().then(|| view! {
-                        <RailButton page=Page::Recording label="Recording" icon=RECORDING_ICON />
-                    })}
-                    <RailButton page=Page::Settings label="Settings" icon=SETTINGS_ICON />
-                </nav>
-                <main>{page}</main>
-            </div>
+            <Sidebar />
+            <main>{page}</main>
             {error}
             {dialog}
         </div>
     }
 }
 
+/// Starting a recording, the meetings, and the settings.
 #[component]
-fn Logo() -> impl IntoView {
+fn Sidebar() -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let query = RwSignal::new(String::new());
+    let recording = Memo::new(move |_| state.recording.with(Option::is_some));
+    let on_page = move |page| (state.page.get() == page).to_string();
+    let start = move || {
+        if recording.get() {
+            view! {
+                <button
+                    type="button"
+                    class="live"
+                    aria-pressed=move || on_page(Page::Recording)
+                    on:click=move |_| state.page.set(Page::Recording)
+                >
+                    <span class="dot"></span>
+                    "Recording"
+                    <span class="time">{move || state.recording_time()}</span>
+                </button>
+            }
+            .into_any()
+        } else {
+            view! {
+                <button
+                    type="button"
+                    class="button main"
+                    on:click=move |_| state.dialog.set(Some(Dialog::NewRecording))
+                >
+                    "New recording"
+                </button>
+            }
+            .into_any()
+        }
+    };
     view! {
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-            <rect width="26" height="26" rx="6" fill="var(--accent)"></rect>
-            <path d="M6 9v8M10 6v14M14 10v6M18 8v10" stroke="var(--on)" stroke-width="2" stroke-linecap="round"></path>
-        </svg>
+        <aside class="side">
+            <header>
+                <span class="brand"><Logo size=26 />"Minutiae"</span>
+                {start}
+                <input
+                    type="search"
+                    class="field"
+                    placeholder="Search titles"
+                    aria-label="Search titles"
+                    bind:value=query
+                />
+            </header>
+            <MeetingList query />
+            <footer>
+                <button
+                    type="button"
+                    class="item plain"
+                    aria-pressed=move || on_page(Page::Settings)
+                    on:click=move |_| state.page.set(Page::Settings)
+                >
+                    <svg
+                        width="20" height="20" viewBox="0 0 22 22" aria-hidden="true" fill="none"
+                        stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                    >
+                        <path d=SETTINGS_ICON></path>
+                    </svg>
+                    "Settings"
+                </button>
+            </footer>
+        </aside>
     }
 }
 
+/// Two voices around a line: the user above it, the others below.
 #[component]
-fn RailButton(page: Page, label: &'static str, icon: &'static str) -> impl IntoView {
-    let state = expect_context::<AppState>();
-    let current = move || (state.page.get() == page).then_some("page");
+fn Logo(size: u32) -> impl IntoView {
     view! {
-        <button type="button" aria-current=current on:click=move |_| state.page.set(page)>
-            <svg
-                width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none"
-                stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-            >
-                <path d=icon></path>
-            </svg>
-            {label}
-        </button>
+        <svg width=size height=size viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="3" stroke-linecap="round">
+            <path class="me-ink" d="M4 11v-2M10 11v-7M16 11v-4M22 11v-1"></path>
+            <path class="others-ink" d="M4 16v1M10 16v3M16 16v6M22 16v3"></path>
+        </svg>
     }
 }
 
@@ -173,8 +192,6 @@ fn NewRecording() -> impl IntoView {
     view! {
         <Modal title="New recording">
             <form
-                class="settings"
-                style="padding-top:0"
                 on:submit=move |event| {
                     event.prevent_default();
                     if agreed.get_untracked() {

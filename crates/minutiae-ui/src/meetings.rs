@@ -3,7 +3,10 @@
 use leptos::prelude::*;
 use minutiae_api::{MeetingDetail, MeetingItem, Minutes, Status};
 
-use crate::state::{AppState, Tab};
+use crate::{
+    Logo,
+    state::{AppState, Dialog, Page, Tab},
+};
 
 fn status_text(status: Status) -> &'static str {
     match status {
@@ -18,7 +21,7 @@ fn status_text(status: Status) -> &'static str {
 }
 
 #[component]
-pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
+pub fn MeetingList(query: RwSignal<String>) -> impl IntoView {
     let state = expect_context::<AppState>();
     let found = Memo::new(move |_| {
         let query = query.get().trim().to_lowercase();
@@ -29,7 +32,7 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
     let nothing = move || {
         found.with(Vec::is_empty).then(|| {
             let text = if state.meetings.with(Vec::is_empty) {
-                "No meetings yet. Start with “New recording”."
+                "Your meetings appear here."
             } else {
                 "No meeting with this title."
             };
@@ -37,14 +40,42 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
         })
     };
     view! {
-        <section class="list" aria-label="List of meetings">
-            <h2>"Meetings"</h2>
+        <nav class="list" aria-label="Meetings">
             {move || found.get().into_iter().map(|meeting| view! { <Row meeting /> }).collect_view()}
             {nothing}
-        </section>
-        <section class="content" aria-label="Details">
-            {move || state.current().map(|meeting| view! { <Details meeting /> })}
-        </section>
+        </nav>
+    }
+}
+
+/// The selected meeting, or a welcome if there is none.
+#[component]
+pub fn MeetingPage() -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let meeting = Memo::new(move |_| state.current());
+    move || {
+        match meeting.get() {
+        Some(meeting) => view! {
+            <section class="content" aria-label="Meeting"><Details meeting /></section>
+        }
+        .into_any(),
+        None => view! {
+            <section class="welcome">
+                <Logo size=56 />
+                <h1>"Record your first meeting"</h1>
+                <p class="soft">
+                    "Minutiae records what you and the others say in any app, and turns it into text on this computer."
+                </p>
+                <button
+                    type="button"
+                    class="button main"
+                    on:click=move |_| state.dialog.set(Some(Dialog::NewRecording))
+                >
+                    "New recording"
+                </button>
+            </section>
+        }
+        .into_any(),
+    }
     }
 }
 
@@ -52,7 +83,10 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
 fn Row(meeting: MeetingItem) -> impl IntoView {
     let state = expect_context::<AppState>();
     let id = meeting.id.clone();
-    let pressed = move || (state.selected.get().as_ref() == Some(&id)).to_string();
+    let pressed = move || {
+        let shown = state.page.get() == Page::Meetings;
+        (shown && state.selected.get().as_ref() == Some(&id)).to_string()
+    };
     let facts = [meeting.length.as_str(), status_text(meeting.status)]
         .into_iter()
         .filter(|fact| !fact.is_empty())
@@ -60,7 +94,7 @@ fn Row(meeting: MeetingItem) -> impl IntoView {
         .join(" · ");
     let id = meeting.id;
     view! {
-        <button type="button" aria-pressed=pressed on:click=move |_| state.select(id.clone())>
+        <button type="button" class="item" aria-pressed=pressed on:click=move |_| state.select(id.clone())>
             <span class="head">
                 <strong>{meeting.title}</strong>
                 <span class="day soft small">{meeting.day}</span>
@@ -214,7 +248,7 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
     let again = id.clone();
     view! {
         <div class="panel">
-            <p>{minutes.overview}</p>
+            <p class="lead">{minutes.overview}</p>
             {bullets("Decisions", minutes.decisions)}
             {actions}
             {bullets("Open questions", minutes.open_questions)}
@@ -233,15 +267,21 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
 
 #[component]
 fn TranscriptPanel(detail: MeetingDetail) -> impl IntoView {
+    let mut speaker = None;
     let lines = detail.lines.into_iter().map(|line| {
+        // The name appears only where the speaker changes.
+        let name = (speaker.replace(line.me) != Some(line.me)).then(|| {
+            view! {
+                <h3 class="who" class:me=line.me>{if line.me { "Me" } else { "Others" }}</h3>
+            }
+        });
         view! {
-            <div class="line" class:me=line.me>
-                <span class="soft small">{line.time}</span>
-                <p><strong>{if line.me { "Me" } else { "Others" }}</strong>{line.text}</p>
-            </div>
+            {name}
+            <span class="time soft small">{line.time}</span>
+            <p>{line.text}</p>
         }
     });
-    view! { <div class="panel">{lines.collect_view()}</div> }
+    view! { <div class="transcript selectable">{lines.collect_view()}</div> }
 }
 
 #[component]

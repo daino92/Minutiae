@@ -1,5 +1,7 @@
 //! The page of the recording in progress.
 
+use std::collections::VecDeque;
+
 use leptos::prelude::*;
 use minutiae_api::Video;
 
@@ -7,15 +9,15 @@ use crate::state::AppState;
 
 /// Time that a track may stay silent before the user is warned.
 const SILENCE_SECONDS: u64 = 8;
+/// Moments in the picture of the sound, four each second.
+const COLUMNS: usize = 72;
+/// The longest bar on each side.
+const HEIGHT: f32 = 60.0;
 
 #[component]
 pub fn RecordingPage() -> impl IntoView {
     let state = expect_context::<AppState>();
     let status = move || state.recording.get();
-    let clock = move || {
-        let seconds = status().map_or(0, |status| status.seconds);
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
-    };
     let kind = move || {
         let video = status().and_then(|status| status.video);
         if video == Some(Video::Recording) {
@@ -49,30 +51,56 @@ pub fn RecordingPage() -> impl IntoView {
     view! {
         <section class="record" aria-label="Recording">
             <div>
-                <p class="live"><span class="dot"></span>{kind}</p>
-                <p class="clock">{clock}</p>
-                <h2>{move || status().map(|status| status.title)}</h2>
+                <p class="soft">{kind}</p>
+                <p class="clock">{move || state.recording_time()}</p>
+                <h1>{move || status().map(|status| status.title)}</h1>
             </div>
-            <div class="meters">
-                <Meter label="Me" level=move || status().map_or(0.0, |s| s.me) />
-                <Meter label="Others" level=move || status().map_or(0.0, |s| s.others) />
-            </div>
+            <Wave />
+            {warning}
             <button type="button" class="button stop" on:click=move |_| state.stop_recording()>
                 "End recording"
             </button>
-            {warning}
         </section>
     }
 }
 
+/// How loud both sides were in the last seconds: the user above the line, the
+/// others below.
 #[component]
-fn Meter(label: &'static str, level: impl Fn() -> f32 + Send + Sync + 'static) -> impl IntoView {
-    // Speech is far below full scale, so a linear bar would hardly move.
-    let width = move || format!("{:.0}%", level().clamp(0.0, 1.0).sqrt() * 100.0);
+fn Wave() -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let levels = RwSignal::new(VecDeque::from([(0.0, 0.0); COLUMNS]));
+    Effect::new(move |_| {
+        if let Some(status) = state.recording.get() {
+            levels.update(|levels| {
+                levels.pop_front();
+                levels.push_back((status.me, status.others));
+            });
+        }
+    });
+    let bars = move |start: f32, direction: f32, level: fn(&(f32, f32)) -> f32| {
+        levels.with(|levels| {
+            levels
+                .iter()
+                .enumerate()
+                .map(|(column, both)| {
+                    // Speech is far below full scale, so a linear bar would
+                    // hardly move.
+                    let height = direction * level(both).clamp(0.0, 1.0).sqrt() * HEIGHT;
+                    format!("M{} {start}v{height:.1}", column * 7 + 3)
+                })
+                .collect::<String>()
+        })
+    };
+    let size = format!("0 0 {} {}", COLUMNS * 7 - 1, 2.0 * HEIGHT + 12.0);
     view! {
-        <div class="meter">
-            <span>{label}</span>
-            <span class="bar"><span style:width=width></span></span>
+        <div class="wave">
+            <span class="me-ink">"Me"</span>
+            <svg viewBox=size aria-hidden="true">
+                <path class="me-ink" d=move || bars(HEIGHT + 2.0, -1.0, |both| both.0)></path>
+                <path class="others-ink" d=move || bars(HEIGHT + 10.0, 1.0, |both| both.1)></path>
+            </svg>
+            <span class="others-ink">"Others"</span>
         </div>
     }
 }

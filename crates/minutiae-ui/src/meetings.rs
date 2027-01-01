@@ -15,8 +15,8 @@ fn status_text(status: Status) -> &'static str {
         Status::Transcribing => "Transcribing",
         Status::NoSpeech => "No speech",
         Status::Transcribed => "Transcript only",
-        Status::Summarizing => "Writing the MoM",
-        Status::Done => "MoM ready",
+        Status::Summarizing => "Writing the notes",
+        Status::Done => "Notes ready",
     }
 }
 
@@ -104,7 +104,7 @@ fn Row(meeting: MeetingItem) -> impl IntoView {
     }
 }
 
-/// The MoM beside its source, so that one can be checked against the other.
+/// The notes beside its source, so that one can be checked against the other.
 /// In a small window the style sheet shows only the part that the tab names.
 #[component]
 fn Details(meeting: MeetingItem) -> impl IntoView {
@@ -148,7 +148,7 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
     view! {
         <div class="meeting" data-tab=shown>
             <div class="bar tabs narrow-only" role="group" aria-label="View">
-                <TabButton tab=Tab::Minutes label="MoM" pressed=move || state.tab.get() == Tab::Minutes />
+                <TabButton tab=Tab::Minutes label="Notes" pressed=move || state.tab.get() == Tab::Minutes />
                 <TabButton
                     tab=Tab::Transcript
                     label="Transcript"
@@ -156,9 +156,9 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
                 />
                 <TabButton tab=Tab::Files label="Files" pressed=move || state.tab.get() == Tab::Files />
             </div>
-            <section class="pane minutes" aria-label="MoM">
+            <section class="pane minutes" aria-label="Notes">
                 <header class="bar wide-only">
-                    <h2>"MoM"</h2>
+                    <h2>"Notes"</h2>
                     <span class="soft small">{when.clone()}</span>
                 </header>
                 <div class="scroll">
@@ -232,10 +232,10 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
             "The audio has no words that could be recognized.",
         ),
         Status::Transcribed | Status::Done => (
-            "No MoM yet",
-            "The transcript is ready. The language model writes the MoM from it.",
+            "No notes yet",
+            "The transcript is ready. The language model writes the notes from it.",
         ),
-        Status::Summarizing => ("Writing the MoM", "It appears here when it is done."),
+        Status::Summarizing => ("Writing the notes", "They appear here when they are done."),
     };
     let id = meeting.id;
     let button = match meeting.status {
@@ -310,10 +310,10 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
             {topics}
             <div class="row">
                 <button type="button" class="button" on:click=move |_| state.open("open_minutes", id.clone())>
-                    "Open MoM"
+                    "Open notes"
                 </button>
                 <button type="button" class="button" on:click=move |_| state.ask_for_minutes(again.clone())>
-                    "Write it again"
+                    "Write them again"
                 </button>
             </div>
         </div>

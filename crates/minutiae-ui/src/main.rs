@@ -225,7 +225,7 @@ fn SendTo(id: String, host: String) -> impl IntoView {
     let cancel = NodeRef::<Button>::new();
     focus_on_open(cancel);
     let text = format!(
-        "The language model runs on {host}. To write the MoM, the whole transcript is sent there. The audio stays here."
+        "The language model runs on {host}. To write the notes, the whole transcript is sent there. The audio stays here."
     );
     view! {
         <Modal title="Send the transcript?">

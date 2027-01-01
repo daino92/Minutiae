@@ -6,6 +6,20 @@ A local-first meeting recorder, transcriber and summarizer for macOS and Windows
 
 > **Status:** early development. A desktop app and a command line tool.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/meeting-dark.png">
+  <img src="docs/screenshots/meeting-light.png" alt="A meeting in Minutiae: its notes with decisions and action items, and beside them the transcript">
+</picture>
+
+The notes stand beside the transcript, so you can check them against what was said. While you record, you see both sides of the conversation:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recording-dark.png">
+  <img src="docs/screenshots/recording-light.png" alt="A recording in Minutiae: the time, and one lane of sound for you and one for the others">
+</picture>
+
+The pictures show made-up meetings.
+
 Get everyone's consent before you record. Recording people without it is illegal in many countries, and your employer may have rules of its own.
 
 ## What works
@@ -78,7 +92,7 @@ model = "gemma3:4b"
 # ca_cert = "/path/ca.pem"   # for a server with a private certificate
 ```
 
-Each meeting gets a folder of its own inside `storage.folder`, with its audio, its transcript and its minutes (`minutes.md`). The desktop app changes the folder and the language for you, and asks before it sends a transcript to another computer. You can edit the minutes: summarizing again keeps the earlier file as `minutes-1.md`. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
+Each meeting gets a folder of its own inside `storage.folder`, with its audio, its transcript and its minutes (`minutes.md`). The desktop app changes the folder, the language, and the address, name and key of the model for you. If you choose another server there, it removes the saved key and `ca_cert`, so that the new server never gets them. The app asks before it sends a transcript to another computer. You can edit the minutes: summarizing again keeps the earlier file as `minutes-1.md`. Changing the setting does not move earlier meetings. Files in a folder that iCloud or OneDrive synchronizes are uploaded by that service.
 
 ## Development
 

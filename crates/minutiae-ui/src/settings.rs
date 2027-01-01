@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 
-use crate::state::AppState;
+use crate::state::{AppState, Dialog};
 
 const LANGUAGES: [(&str, &str); 4] = [
     ("auto", "Detect automatically"),
@@ -33,13 +33,13 @@ pub fn SettingsPage() -> impl IntoView {
             .collect_view()
     };
     let model = move || {
-        let (title, text) = match state.settings.get()?.model {
+        let (name, text) = match state.settings.get()?.model {
             None => (
-                "Not set".to_owned(),
+                None,
                 "Recording and transcription work, but no notes can be written.".to_owned(),
             ),
             Some(model) => (
-                model.name,
+                Some(model.name),
                 match model.remote_host {
                     None => "Runs on this computer. Nothing leaves it.".to_owned(),
                     Some(host) => format!(
@@ -48,7 +48,12 @@ pub fn SettingsPage() -> impl IntoView {
                 },
             ),
         };
-        Some(view! { <p><strong>{title}</strong></p><p class="soft">{text}</p> })
+        let name = name.map(|name| view! { <p class="selectable"><strong>{name}</strong></p> });
+        Some(view! { {name}<p class="soft">{text}</p> })
+    };
+    let address = move || {
+        let model = state.settings.get()?.model;
+        Some(model.map_or_else(|| "Not set".to_owned(), |model| model.url))
     };
     view! {
         <section class="content" aria-label="Settings">
@@ -78,6 +83,16 @@ pub fn SettingsPage() -> impl IntoView {
                 </section>
                 <section>
                     <h2>"Language model"</h2>
+                    <div class="row">
+                        <span class="field folder selectable">{address}</span>
+                        <button
+                            type="button"
+                            class="button"
+                            on:click=move |_| state.dialog.set(Some(Dialog::Model))
+                        >
+                            "Change"
+                        </button>
+                    </div>
                     {model}
                 </section>
             </div>

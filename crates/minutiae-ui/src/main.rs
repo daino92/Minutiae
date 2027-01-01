@@ -37,6 +37,7 @@ fn App() -> impl IntoView {
     let dialog = move || {
         state.dialog.get().map(|dialog| match dialog {
             Dialog::NewRecording => view! { <NewRecording /> }.into_any(),
+            Dialog::Model => view! { <EditModel /> }.into_any(),
             Dialog::SendTo { id, host } => view! { <SendTo id host /> }.into_any(),
         })
     };
@@ -213,6 +214,74 @@ fn NewRecording() -> impl IntoView {
                 <div class="row end">
                     <button type="button" class="button" on:click=move |_| state.dialog.set(None)>"Cancel"</button>
                     <button type="submit" class="button main" disabled=move || !agreed.get()>"Start"</button>
+                </div>
+            </form>
+        </Modal>
+    }
+}
+
+#[component]
+fn EditModel() -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let model = state.settings.get_untracked().and_then(|s| s.model);
+    let has_key = model.as_ref().is_some_and(|model| model.has_key);
+    let (url, name) = model.map_or_else(Default::default, |model| (model.url, model.name));
+    let url = RwSignal::new(url);
+    let name = RwSignal::new(name);
+    let key = RwSignal::new(String::new());
+    let (placeholder, note) = if has_key {
+        (
+            "Saved",
+            "Leave the key empty to keep the saved one. If you choose another server, the saved key is removed.",
+        )
+    } else {
+        ("Optional", "Most servers on this computer need no key.")
+    };
+    let input = NodeRef::<Input>::new();
+    focus_on_open(input);
+    view! {
+        <Modal title="Language model">
+            <form
+                on:submit=move |event| {
+                    event.prevent_default();
+                    state.set_model(url.get_untracked(), name.get_untracked(), key.get_untracked());
+                }
+            >
+                <label>
+                    "Server address"
+                    <input
+                        node_ref=input
+                        class="field"
+                        placeholder="http://localhost:11434/v1"
+                        autocomplete="off"
+                        spellcheck="false"
+                        bind:value=url
+                    />
+                </label>
+                <label>
+                    "Model name"
+                    <input
+                        class="field"
+                        placeholder="gemma3:4b"
+                        autocomplete="off"
+                        spellcheck="false"
+                        bind:value=name
+                    />
+                </label>
+                <label>
+                    "API key"
+                    <input type="password" class="field" placeholder=placeholder autocomplete="off" bind:value=key />
+                </label>
+                <p class="soft">{note}</p>
+                <div class="row end">
+                    <button type="button" class="button" on:click=move |_| state.dialog.set(None)>"Cancel"</button>
+                    <button
+                        type="submit"
+                        class="button main"
+                        disabled=move || url.with(|url| url.trim().is_empty()) || name.with(|name| name.trim().is_empty())
+                    >
+                        "Save"
+                    </button>
                 </div>
             </form>
         </Modal>

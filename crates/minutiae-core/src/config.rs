@@ -21,11 +21,11 @@ use std::{
 
 use directories::{BaseDirs, ProjectDirs};
 use serde::Deserialize;
-use toml_edit::DocumentMut;
+use toml_edit::{DocumentMut, TableLike, value};
 
 use crate::{
     Error, Result,
-    llm::{LlmConfig, Secret},
+    llm::{LlmConfig, Secret, check_address, same_server},
     store::write_file,
     transcribe::Language,
 };
@@ -110,7 +110,40 @@ impl Config {
         Self::set(path, "whisper", "language", language.as_str())
     }
 
+    /// Changes the language model, like [`set_folder`](Self::set_folder).
+    /// Without a new `api_key` the saved one stays, but only for the same
+    /// server: another one must not get it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the address cannot be used or the name is empty, or if the file
+    /// is invalid or cannot be written.
+    pub fn set_model(path: &Path, url: &str, model: &str, api_key: Option<&str>) -> Result<()> {
+        check_address(url)?;
+        if model.is_empty() {
+            return Err(Error::NoModelName);
+        }
+        Self::edit(path, "llm", |llm| {
+            let old = llm.get("url").and_then(|url| url.as_str());
+            if !old.is_some_and(|old| same_server(old, url)) {
+                llm.remove("api_key");
+                llm.remove("ca_cert");
+            }
+            llm.insert("url", value(url));
+            llm.insert("model", value(model));
+            if let Some(key) = api_key {
+                llm.insert("api_key", value(key));
+            }
+        })
+    }
+
     fn set(path: &Path, section: &str, key: &str, new: &str) -> Result<()> {
+        Self::edit(path, section, |section| {
+            section.insert(key, value(new));
+        })
+    }
+
+    fn edit(path: &Path, section: &str, change: impl FnOnce(&mut dyn TableLike)) -> Result<()> {
         let invalid = |message: String| Error::Config {
             path: path.to_owned(),
             message,
@@ -123,12 +156,12 @@ impl Config {
         let mut document: DocumentMut = text
             .parse()
             .map_err(|error: toml_edit::TomlError| invalid(error.message().to_owned()))?;
-        document
+        let table = document
             .entry(section)
             .or_insert_with(toml_edit::table)
             .as_table_like_mut()
-            .ok_or_else(|| invalid(format!("{section} is not a section")))?
-            .insert(key, toml_edit::value(new));
+            .ok_or_else(|| invalid(format!("{section} is not a section")))?;
+        change(table);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(Error::io(parent))?;
         }
@@ -313,6 +346,29 @@ mod tests {
         let config = Config::load(&path).unwrap();
         assert_eq!(config.storage.folder, Some(chosen));
         assert_eq!(config.whisper.language.as_deref(), Some("el"));
+    }
+
+    #[test]
+    fn another_server_does_not_get_the_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("config.toml");
+        let llm = || Config::load(&path).unwrap().llm.unwrap();
+        let key = |text: &str| Some(Secret::new(text.to_owned()));
+        let home = "https://llm.example.com/v1";
+        Config::set_model(&path, home, "small", Some("k")).unwrap();
+        assert_eq!((llm().model.as_str(), llm().api_key), ("small", key("k")));
+
+        Config::set_model(&path, "https://llm.example.com/v2", "large", None).unwrap();
+        assert_eq!((llm().model.as_str(), llm().api_key), ("large", key("k")));
+
+        Config::set_model(&path, "https://other.example.com/v1", "large", None).unwrap();
+        assert_eq!(llm().api_key, None);
+
+        Config::set_model(&path, home, "large", Some("new")).unwrap();
+        for (url, model) in [("http://llm.example.com/v1", "m"), (home, "")] {
+            assert!(Config::set_model(&path, url, model, None).is_err());
+        }
+        assert_eq!((llm().url.as_str(), llm().api_key), (home, key("new")));
     }
 
     #[test]

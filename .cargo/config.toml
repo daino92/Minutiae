@@ -1,3 +1,0 @@
-# Windows does not come with the C++ runtime, so the programs carry it along.
-[target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "target-feature=+crt-static"]

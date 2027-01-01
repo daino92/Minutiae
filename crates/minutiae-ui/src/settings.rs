@@ -36,7 +36,7 @@ pub fn SettingsPage() -> impl IntoView {
         let (title, text) = match state.settings.get()?.model {
             None => (
                 "Not set".to_owned(),
-                "Recording and transcription work, but no MoM can be written.".to_owned(),
+                "Recording and transcription work, but no notes can be written.".to_owned(),
             ),
             Some(model) => (
                 model.name,

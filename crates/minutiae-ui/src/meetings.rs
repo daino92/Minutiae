@@ -3,7 +3,10 @@
 use leptos::prelude::*;
 use minutiae_api::{MeetingDetail, MeetingItem, Minutes, Status};
 
-use crate::state::{AppState, Tab};
+use crate::{
+    Logo,
+    state::{AppState, Dialog, Page, Tab},
+};
 
 fn status_text(status: Status) -> &'static str {
     match status {
@@ -12,13 +15,13 @@ fn status_text(status: Status) -> &'static str {
         Status::Transcribing => "Transcribing",
         Status::NoSpeech => "No speech",
         Status::Transcribed => "Transcript only",
-        Status::Summarizing => "Writing the MoM",
-        Status::Done => "MoM ready",
+        Status::Summarizing => "Writing the notes",
+        Status::Done => "Notes ready",
     }
 }
 
 #[component]
-pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
+pub fn MeetingList(query: RwSignal<String>) -> impl IntoView {
     let state = expect_context::<AppState>();
     let found = Memo::new(move |_| {
         let query = query.get().trim().to_lowercase();
@@ -29,7 +32,7 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
     let nothing = move || {
         found.with(Vec::is_empty).then(|| {
             let text = if state.meetings.with(Vec::is_empty) {
-                "No meetings yet. Start with “New recording”."
+                "Your meetings appear here."
             } else {
                 "No meeting with this title."
             };
@@ -37,14 +40,42 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
         })
     };
     view! {
-        <section class="list" aria-label="List of meetings">
-            <h2>"Meetings"</h2>
+        <nav class="list" aria-label="Meetings">
             {move || found.get().into_iter().map(|meeting| view! { <Row meeting /> }).collect_view()}
             {nothing}
-        </section>
-        <section class="content" aria-label="Details">
-            {move || state.current().map(|meeting| view! { <Details meeting /> })}
-        </section>
+        </nav>
+    }
+}
+
+/// The selected meeting, or a welcome if there is none.
+#[component]
+pub fn MeetingPage() -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let meeting = Memo::new(move |_| state.current());
+    move || {
+        match meeting.get() {
+        Some(meeting) => view! {
+            <Details meeting />
+        }
+        .into_any(),
+        None => view! {
+            <section class="welcome">
+                <Logo size=56 />
+                <h1>"Record your first meeting"</h1>
+                <p class="soft">
+                    "Minutiae records what you and the others say in any app, and turns it into text on this computer."
+                </p>
+                <button
+                    type="button"
+                    class="button main"
+                    on:click=move |_| state.dialog.set(Some(Dialog::NewRecording))
+                >
+                    "New recording"
+                </button>
+            </section>
+        }
+        .into_any(),
+    }
     }
 }
 
@@ -52,7 +83,10 @@ pub fn MeetingsPage(query: RwSignal<String>) -> impl IntoView {
 fn Row(meeting: MeetingItem) -> impl IntoView {
     let state = expect_context::<AppState>();
     let id = meeting.id.clone();
-    let pressed = move || (state.selected.get().as_ref() == Some(&id)).to_string();
+    let pressed = move || {
+        let shown = state.page.get() == Page::Meetings;
+        (shown && state.selected.get().as_ref() == Some(&id)).to_string()
+    };
     let facts = [meeting.length.as_str(), status_text(meeting.status)]
         .into_iter()
         .filter(|fact| !fact.is_empty())
@@ -60,7 +94,7 @@ fn Row(meeting: MeetingItem) -> impl IntoView {
         .join(" · ");
     let id = meeting.id;
     view! {
-        <button type="button" aria-pressed=pressed on:click=move |_| state.select(id.clone())>
+        <button type="button" class="item" aria-pressed=pressed on:click=move |_| state.select(id.clone())>
             <span class="head">
                 <strong>{meeting.title}</strong>
                 <span class="day soft small">{meeting.day}</span>
@@ -70,6 +104,8 @@ fn Row(meeting: MeetingItem) -> impl IntoView {
     }
 }
 
+/// The notes beside its source, so that one can be checked against the other.
+/// In a small window the style sheet shows only the part that the tab names.
 #[component]
 fn Details(meeting: MeetingItem) -> impl IntoView {
     let state = expect_context::<AppState>();
@@ -78,46 +114,99 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
     } else {
         format!("{} · {}", meeting.when, meeting.length)
     };
-    let tabs = [
-        (Tab::Minutes, "MoM"),
-        (Tab::Transcript, "Transcript"),
-        (Tab::Files, "Files"),
-    ]
-    .map(|(tab, label)| {
-        view! {
-            <button
-                type="button"
-                aria-pressed=move || (state.tab.get() == tab).to_string()
-                on:click=move |_| state.tab.set(tab)
-            >
-                {label}
-            </button>
-        }
-    });
+    let shown = move || match state.tab.get() {
+        Tab::Minutes => "minutes",
+        Tab::Transcript => "transcript",
+        Tab::Files => "files",
+    };
     let failed = meeting
         .error
         .clone()
         .map(|reason| view! { <p class="missing selectable" role="alert">{reason}</p> });
     let title = meeting.title.clone();
-    let panel = move || {
-        let detail = state.detail.get()?;
+    let id = meeting.id.clone();
+    let status = meeting.status;
+    let minutes = move || {
         let meeting = meeting.clone();
-        Some(match state.tab.get() {
-            Tab::Minutes => match detail.minutes {
-                Some(minutes) => view! { <MinutesPanel id=meeting.id minutes /> }.into_any(),
-                None => view! { <NextStep meeting /> }.into_any(),
-            },
-            Tab::Transcript if detail.lines.is_empty() => view! { <NextStep meeting /> }.into_any(),
-            Tab::Transcript => view! { <TranscriptPanel detail /> }.into_any(),
-            Tab::Files => view! { <FilesPanel id=meeting.id detail /> }.into_any(),
+        Some(match state.detail.get()?.minutes {
+            Some(minutes) => view! { <MinutesPanel id=meeting.id minutes /> }.into_any(),
+            None => view! { <NextStep meeting /> }.into_any(),
         })
     };
+    let transcript = move || {
+        let detail = state.detail.get()?;
+        Some(if detail.lines.is_empty() {
+            view! { <p class="soft">{no_transcript(status)}</p> }.into_any()
+        } else {
+            view! { <TranscriptPanel detail /> }.into_any()
+        })
+    };
+    let files = move || {
+        let detail = state.detail.get()?;
+        Some(view! { <FilesPanel id=id.clone() detail /> })
+    };
     view! {
-        <h1 class="selectable">{title}</h1>
-        <p class="soft">{when}</p>
-        {failed}
-        <div class="tabs" role="group" aria-label="View">{tabs}</div>
-        {panel}
+        <div class="meeting" data-tab=shown>
+            <div class="bar tabs narrow-only" role="group" aria-label="View">
+                <TabButton tab=Tab::Minutes label="Notes" pressed=move || state.tab.get() == Tab::Minutes />
+                <TabButton
+                    tab=Tab::Transcript
+                    label="Transcript"
+                    pressed=move || state.tab.get() == Tab::Transcript
+                />
+                <TabButton tab=Tab::Files label="Files" pressed=move || state.tab.get() == Tab::Files />
+            </div>
+            <section class="pane minutes" aria-label="Notes">
+                <header class="bar wide-only">
+                    <h2>"Notes"</h2>
+                    <span class="soft small">{when.clone()}</span>
+                </header>
+                <div class="scroll">
+                    <h1 class="selectable">{title}</h1>
+                    <p class="soft narrow-only">{when}</p>
+                    {failed}
+                    {minutes}
+                </div>
+            </section>
+            <section class="pane source" aria-label="Transcript and files">
+                <div class="bar tabs wide-only" role="group" aria-label="Source">
+                    <TabButton
+                        tab=Tab::Transcript
+                        label="Transcript"
+                        pressed=move || state.tab.get() != Tab::Files
+                    />
+                    <TabButton tab=Tab::Files label="Files" pressed=move || state.tab.get() == Tab::Files />
+                </div>
+                <div class="scroll text">{transcript}</div>
+                <div class="scroll files">{files}</div>
+            </section>
+        </div>
+    }
+}
+
+#[component]
+fn TabButton(
+    tab: Tab,
+    label: &'static str,
+    pressed: impl Fn() -> bool + Send + Sync + 'static,
+) -> impl IntoView {
+    let state = expect_context::<AppState>();
+    view! {
+        <button
+            type="button"
+            aria-pressed=move || pressed().to_string()
+            on:click=move |_| state.tab.set(tab)
+        >
+            {label}
+        </button>
+    }
+}
+
+fn no_transcript(status: Status) -> &'static str {
+    match status {
+        Status::Recording => "The transcript is written when the recording ends.",
+        Status::NoSpeech => "No words could be recognized.",
+        _ => "The transcript appears here when it is ready.",
     }
 }
 
@@ -143,10 +232,10 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
             "The audio has no words that could be recognized.",
         ),
         Status::Transcribed | Status::Done => (
-            "No MoM yet",
-            "The transcript is ready. The language model writes the MoM from it.",
+            "No notes yet",
+            "The transcript is ready. The language model writes the notes from it.",
         ),
-        Status::Summarizing => ("Writing the MoM", "It appears here when it is done."),
+        Status::Summarizing => ("Writing the notes", "They appear here when they are done."),
     };
     let id = meeting.id;
     let button = match meeting.status {
@@ -161,7 +250,7 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
         Status::Transcribed => Some(
             view! {
                 <button type="button" class="button main" on:click=move |_| state.ask_for_minutes(id.clone())>
-                    "Create MoM"
+                    "Create Notes"
                 </button>
             }
             .into_any(),
@@ -214,17 +303,17 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
     let again = id.clone();
     view! {
         <div class="panel">
-            <p>{minutes.overview}</p>
+            <p class="lead">{minutes.overview}</p>
             {bullets("Decisions", minutes.decisions)}
             {actions}
             {bullets("Open questions", minutes.open_questions)}
             {topics}
             <div class="row">
                 <button type="button" class="button" on:click=move |_| state.open("open_minutes", id.clone())>
-                    "Open MoM"
+                    "Open notes"
                 </button>
                 <button type="button" class="button" on:click=move |_| state.ask_for_minutes(again.clone())>
-                    "Write it again"
+                    "Write them again"
                 </button>
             </div>
         </div>
@@ -233,15 +322,21 @@ fn MinutesPanel(id: String, minutes: Minutes) -> impl IntoView {
 
 #[component]
 fn TranscriptPanel(detail: MeetingDetail) -> impl IntoView {
+    let mut speaker = None;
     let lines = detail.lines.into_iter().map(|line| {
+        // The name appears only where the speaker changes.
+        let name = (speaker.replace(line.me) != Some(line.me)).then(|| {
+            view! {
+                <h3 class="who" class:me=line.me>{if line.me { "Me" } else { "Others" }}</h3>
+            }
+        });
         view! {
-            <div class="line" class:me=line.me>
-                <span class="soft small">{line.time}</span>
-                <p><strong>{if line.me { "Me" } else { "Others" }}</strong>{line.text}</p>
-            </div>
+            {name}
+            <span class="time soft small">{line.time}</span>
+            <p>{line.text}</p>
         }
     });
-    view! { <div class="panel">{lines.collect_view()}</div> }
+    view! { <div class="transcript selectable">{lines.collect_view()}</div> }
 }
 
 #[component]

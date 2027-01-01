@@ -1,21 +1,23 @@
 //! The page of the recording in progress.
 
-use leptos::prelude::*;
-use minutiae_api::Video;
+use std::collections::VecDeque;
 
-use crate::state::AppState;
+use leptos::prelude::*;
+use minutiae_api::{RecordingStatus, Video};
+
+use crate::state::{AppState, clock};
 
 /// Time that a track may stay silent before the user is warned.
 const SILENCE_SECONDS: u64 = 8;
+/// Moments in the picture of the sound, four each second.
+const COLUMNS: usize = 72;
+/// Seconds that the picture of the sound covers.
+const SPAN: u64 = COLUMNS as u64 / 4;
 
 #[component]
 pub fn RecordingPage() -> impl IntoView {
     let state = expect_context::<AppState>();
     let status = move || state.recording.get();
-    let clock = move || {
-        let seconds = status().map_or(0, |status| status.seconds);
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
-    };
     let kind = move || {
         let video = status().and_then(|status| status.video);
         if video == Some(Video::Recording) {
@@ -46,33 +48,71 @@ pub fn RecordingPage() -> impl IntoView {
         };
         Some(view! { <p class="warning" role="alert">{text}</p> })
     };
+    let axis = move || {
+        let now = state
+            .recording
+            .with(|status| status.as_ref().map_or(0, |status| status.seconds));
+        [SPAN, SPAN * 2 / 3, SPAN / 3, 0]
+            .map(|ago| view! { <span>{now.checked_sub(ago).map(clock)}</span> })
+    };
     view! {
         <section class="record" aria-label="Recording">
-            <div>
-                <p class="live"><span class="dot"></span>{kind}</p>
-                <p class="clock">{clock}</p>
-                <h2>{move || status().map(|status| status.title)}</h2>
-            </div>
-            <div class="meters">
-                <Meter label="Me" level=move || status().map_or(0.0, |s| s.me) />
-                <Meter label="Others" level=move || status().map_or(0.0, |s| s.others) />
-            </div>
+            <header>
+                <div>
+                    <h1>{move || status().map(|status| status.title)}</h1>
+                    <p class="soft">{kind}</p>
+                </div>
+                <p class="clock">{move || state.recording_time()}</p>
+            </header>
+            <Lane name="Me" ink="me-ink" level=|status| status.me />
+            <Lane name="Others" ink="others-ink" level=|status| status.others />
+            <div class="axis time soft small" aria-hidden="true">{axis}</div>
+            {warning}
             <button type="button" class="button stop" on:click=move |_| state.stop_recording()>
                 "End recording"
             </button>
-            {warning}
         </section>
     }
 }
 
+/// How loud one side was in the last seconds.
 #[component]
-fn Meter(label: &'static str, level: impl Fn() -> f32 + Send + Sync + 'static) -> impl IntoView {
-    // Speech is far below full scale, so a linear bar would hardly move.
-    let width = move || format!("{:.0}%", level().clamp(0.0, 1.0).sqrt() * 100.0);
+fn Lane(
+    name: &'static str,
+    ink: &'static str,
+    level: fn(&RecordingStatus) -> f32,
+) -> impl IntoView {
+    let state = expect_context::<AppState>();
+    let levels = RwSignal::new(VecDeque::from([0.0; COLUMNS]));
+    Effect::new(move |_| {
+        if let Some(status) = state.recording.get() {
+            levels.update(|levels| {
+                levels.pop_front();
+                levels.push_back(level(&status));
+            });
+        }
+    });
+    let bars = move || {
+        levels.with(|levels| {
+            levels
+                .iter()
+                .enumerate()
+                .map(|(column, level)| {
+                    // Speech is far below full scale, so a linear bar would
+                    // hardly move. Silence stays visible as a dot.
+                    let height = (level.clamp(0.0, 1.0).sqrt() * 92.0).max(0.5);
+                    let top = 50.0 - height / 2.0;
+                    format!("M{column}.5 {top:.1}v{height:.1}")
+                })
+                .collect::<String>()
+        })
+    };
     view! {
-        <div class="meter">
-            <span>{label}</span>
-            <span class="bar"><span style:width=width></span></span>
+        <div class=format!("lane {ink}")>
+            {name}
+            <svg viewBox=format!("0 0 {COLUMNS} 100") preserveAspectRatio="none" aria-hidden="true">
+                <path class=ink d=bars></path>
+            </svg>
         </div>
     }
 }

@@ -34,6 +34,11 @@ pub enum Dialog {
     },
 }
 
+/// Minutes and seconds.
+pub fn clock(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
 #[derive(Clone, Copy)]
 pub struct AppState {
     pub page: RwSignal<Page>,
@@ -67,6 +72,14 @@ impl AppState {
         let id = self.selected.get()?;
         self.meetings
             .with(|all| all.iter().find(|meeting| meeting.id == id).cloned())
+    }
+
+    /// How long the recording in progress is.
+    pub fn recording_time(self) -> String {
+        let seconds = self
+            .recording
+            .with(|status| status.as_ref().map_or(0, |status| status.seconds));
+        clock(seconds)
     }
 
     /// Runs an action in the background and shows its error, if any.
@@ -147,6 +160,7 @@ impl AppState {
     }
 
     pub fn select(self, id: String) {
+        self.page.set(Page::Meetings);
         if self.selected.get_untracked().as_ref() != Some(&id) {
             self.detail.set(None);
             self.tab.set(Tab::Minutes);

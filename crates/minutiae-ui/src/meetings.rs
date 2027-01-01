@@ -250,7 +250,7 @@ fn NextStep(meeting: MeetingItem) -> impl IntoView {
         Status::Transcribed => Some(
             view! {
                 <button type="button" class="button main" on:click=move |_| state.ask_for_minutes(id.clone())>
-                    "Create MoM"
+                    "Create Notes"
                 </button>
             }
             .into_any(),

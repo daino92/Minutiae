@@ -38,6 +38,20 @@ toml = "1"
 toml_edit = "0.25"
 ureq = { version = "3.6", features = ["json"] }
 whisper-rs = "0.16"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Graphics_Display",
+    "Graphics_Imaging",
+    "Media_Core",
+    "Media_MediaProperties",
+    "Media_Transcoding",
+    "Security_Cryptography",
+    "Storage_Streams",
+] }
+# Newer versions have Windows types of their own, which do not fit ours.
+windows-capture = "~2.0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

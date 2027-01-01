@@ -26,7 +26,7 @@ use crate::{
     audio::{TrackWriter, to_mono},
     meeting::{MeetingId, Track},
     store::MeetingStore,
-    video::{VideoRecording, VideoSource, VideoState},
+    video::{Soundtrack, VideoRecording, VideoSource, VideoState},
 };
 
 /// Buffers that may wait for the writer: several seconds of audio.
@@ -119,9 +119,12 @@ impl Recording {
         video: Option<&VideoSource>,
     ) -> Result<Self> {
         let clock = Clock::default();
+        let sound = video.and_then(|_| VideoRecording::soundtrack());
         let tracks = Track::ALL
             .into_iter()
-            .map(|track| TrackRecording::start(track, &store.track_path(id, track), &clock))
+            .map(|track| {
+                TrackRecording::start(track, &store.track_path(id, track), &clock, sound.clone())
+            })
             .collect::<Result<_>>()?;
         let asked = Instant::now();
         while clock.get().is_none() && asked.elapsed() < MICROPHONE_WAIT {
@@ -130,7 +133,8 @@ impl Recording {
         // A muted microphone gives only silence, but the others still count.
         let started = *clock.get_or_init(Instant::now);
         let video = video.map(|source| {
-            VideoRecording::start(source, &store.video_path(id)).map_err(|error| error.to_string())
+            VideoRecording::start(source, &store.video_path(id), started, sound)
+                .map_err(|error| error.to_string())
         });
         Ok(Self {
             started,
@@ -183,12 +187,12 @@ impl Recording {
             .into_iter()
             .map(|track| track.stop(length))
             .collect();
-        let video_error = self
-            .video
-            .and_then(|video| match video.map(VideoRecording::stop) {
-                Ok(VideoState::Failed(reason)) | Err(reason) => Some(reason),
-                Ok(VideoState::Recording | VideoState::WindowClosed) => None,
-            });
+        let video_error =
+            self.video
+                .and_then(|video| match video.map(|video| video.stop(length)) {
+                    Ok(VideoState::Failed(reason)) | Err(reason) => Some(reason),
+                    Ok(VideoState::Recording | VideoState::WindowClosed) => None,
+                });
         Ok(RecordingReport {
             duration_ms: u64::try_from(length.as_millis()).unwrap_or(u64::MAX),
             tracks: results.into_iter().collect::<Result<_>>()?,
@@ -250,7 +254,12 @@ struct TrackRecording {
 }
 
 impl TrackRecording {
-    fn start(track: Track, path: &Path, clock: &Clock) -> Result<Self> {
+    fn start(
+        track: Track,
+        path: &Path,
+        clock: &Clock,
+        sound: Option<Arc<Soundtrack>>,
+    ) -> Result<Self> {
         let device_error = |source| Error::AudioDevice { track, source };
         let host = cpal::default_host();
         let device = match track {
@@ -278,7 +287,13 @@ impl TrackRecording {
         let path = path.to_owned();
         let writer = thread::Builder::new()
             .name(format!("write {track}"))
-            .spawn(move || write_track(&path, rate, &inbox))
+            .spawn(move || {
+                write_track(&path, rate, &inbox, |position, samples| {
+                    if let Some(sound) = &sound {
+                        sound.push(track, rate, position, samples);
+                    }
+                })
+            })
             .map_err(Error::io("writer thread"))?;
         stream.play().map_err(device_error)?;
 
@@ -397,7 +412,13 @@ fn arrival(clock: &OnceLock<Instant>, starts_clock: bool) -> Option<Duration> {
 }
 
 /// Stores a track until told to finish. Returns whether anything was heard.
-fn write_track(path: &Path, rate: u32, inbox: &Receiver<Message>) -> Result<bool> {
+/// `listen` gets all sound too, with the number of frames before it.
+fn write_track(
+    path: &Path,
+    rate: u32,
+    inbox: &Receiver<Message>,
+    mut listen: impl FnMut(u64, &[f32]),
+) -> Result<bool> {
     let mut writer = TrackWriter::create(path, rate)?;
     let mut written: u64 = 0;
     let mut peak: f32 = 0.0;
@@ -412,6 +433,7 @@ fn write_track(path: &Path, rate: u32, inbox: &Receiver<Message>) -> Result<bool
                     write_silence(&mut writer, lag, rate)?;
                     written += lag;
                 }
+                listen(written, &samples);
                 writer.write(&samples)?;
                 written += samples.len() as u64;
                 peak = samples.iter().fold(peak, |peak, s| peak.max(s.abs()));
@@ -474,7 +496,7 @@ mod tests {
             sender.send(message).unwrap();
         }
         drop(sender);
-        let heard = write_track(&path, RATE, &inbox).unwrap();
+        let heard = write_track(&path, RATE, &inbox, |_, _| {}).unwrap();
         (read_track(&path).unwrap(), heard)
     }
 

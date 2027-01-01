@@ -1,8 +1,12 @@
 //! Stands in where video cannot be recorded yet. Its types have no values.
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use super::VideoState;
+use super::{Soundtrack, VideoState};
 use crate::{Error, Result};
 
 /// What the user chose to record.
@@ -29,7 +33,16 @@ impl VideoSource {
 pub(crate) enum VideoRecording {}
 
 impl VideoRecording {
-    pub(crate) fn start(source: &VideoSource, _path: &Path) -> Result<Self> {
+    pub(crate) fn soundtrack() -> Option<Arc<Soundtrack>> {
+        None
+    }
+
+    pub(crate) fn start(
+        source: &VideoSource,
+        _path: &Path,
+        _started: Instant,
+        _sound: Option<Arc<Soundtrack>>,
+    ) -> Result<Self> {
         match *source {}
     }
 
@@ -37,7 +50,7 @@ impl VideoRecording {
         match *self {}
     }
 
-    pub(crate) fn stop(self) -> VideoState {
+    pub(crate) fn stop(self, _length: Duration) -> VideoState {
         match self {}
     }
 }

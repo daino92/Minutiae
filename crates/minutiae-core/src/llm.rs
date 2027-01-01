@@ -62,6 +62,18 @@ pub struct LlmConfig {
     pub ca_cert: Option<PathBuf>,
 }
 
+impl LlmConfig {
+    /// The computer that meetings are sent to, or `None` if the model runs on
+    /// this one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the address cannot be used.
+    pub fn remote_host(&self) -> Result<Option<String>> {
+        check_address(&self.url)
+    }
+}
+
 /// A model behind an OpenAI-compatible server.
 pub struct OpenAiClient {
     agent: Agent,
@@ -154,15 +166,16 @@ impl ChatModel for OpenAiClient {
     }
 }
 
-/// Allows HTTPS anywhere, and plain HTTP only on this computer.
-fn check_address(url: &str) -> Result<()> {
+/// Allows HTTPS anywhere, and plain HTTP only on this computer. Returns the
+/// host if it is another computer.
+fn check_address(url: &str) -> Result<Option<String>> {
     let invalid = || Error::LlmAddress(url.to_owned());
     let uri: Uri = url.parse().map_err(|_| invalid())?;
     let host = uri.host().ok_or_else(invalid)?;
     let is_local = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
     match uri.scheme_str() {
-        Some("https") => Ok(()),
-        Some("http") if is_local => Ok(()),
+        Some("https" | "http") if is_local => Ok(None),
+        Some("https") => Ok(Some(host.to_owned())),
         _ => Err(invalid()),
     }
 }
@@ -273,9 +286,9 @@ mod tests {
 
     #[test]
     fn meetings_never_travel_unencrypted() {
-        for url in ["https://llm.example.com/v1", "http://localhost:11434/v1"] {
-            assert!(check_address(url).is_ok(), "{url}");
-        }
+        let host = check_address("https://llm.example.com/v1").unwrap();
+        assert_eq!(host.as_deref(), Some("llm.example.com"));
+        assert_eq!(check_address("http://localhost:11434/v1").unwrap(), None);
         for url in [
             "http://llm.example.com/v1",
             "http://localhost.example.com",

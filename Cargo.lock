@@ -982,6 +982,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.29",
  "toml",
+ "toml_edit",
  "ureq",
  "whisper-rs",
 ]
@@ -1766,6 +1767,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

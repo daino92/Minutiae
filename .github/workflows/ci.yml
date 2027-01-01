@@ -23,5 +23,17 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo test --workspace --locked
         if: ${{ !cancelled() }}
+      # Needs a screen, which this computer has. The movie shows how it looks.
+      - run: cargo test -p minutiae-core --locked -- --ignored a_screen_becomes_a_movie
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        env:
+          MINUTIAE_TEST_MOVIE: ${{ runner.temp }}\movie.mp4
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        with:
+          name: test-movie
+          path: ${{ runner.temp }}/movie.mp4
+          if-no-files-found: ignore
+          retention-days: 7
       - run: cargo check -p minutiae-ui --target wasm32-unknown-unknown --locked
         if: ${{ !cancelled() }}

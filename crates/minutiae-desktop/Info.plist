@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Minutiae records your voice in the meetings you choose.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Minutiae records the other participants in the meetings you choose.</string>
+</dict>
+</plist>

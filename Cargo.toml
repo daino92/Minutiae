@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+repository = "https://github.com/daino92/Minutiae"
+publish = false
+
+[workspace.dependencies]
+minutiae-api = { path = "crates/minutiae-api" }
+minutiae-core = { path = "crates/minutiae-core" }
+gloo-timers = { version = "0.4", features = ["futures"] }
+js-sys = "0.3"
+leptos = { version = "0.8", features = ["csr"] }
+serde-wasm-bindgen = "0.6"
+tauri = "2.13"
+tauri-build = "2.8"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+cpal = "0.18"
+directories = "6"
+hound = "3.5"
+jiff = { version = "1.1", features = ["serde"] }
+rubato = "5.2"
+screencapturekit = { version = "12.0", features = ["macos_15_2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+toml = "1"
+toml_edit = "0.25"
+ureq = { version = "3.6", features = ["json"] }
+whisper-rs = "0.16"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Graphics_Imaging",
+    "Media_Core",
+    "Media_MediaProperties",
+    "Media_Transcoding",
+    "Security_Cryptography",
+    "Storage_Streams",
+] }
+# Newer versions have Windows types of their own, which do not fit ours.
+windows-capture = "~2.0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+# Debug information is the largest part of a build.
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2

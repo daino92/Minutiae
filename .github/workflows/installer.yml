@@ -1,0 +1,165 @@
+name: Windows app
+
+on:
+  push:
+    branches: [develop]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Without this, Whisper uses every instruction of the build computer and
+      # crashes on one that lacks them. Now it needs AVX2, common since 2013.
+      GGML_NATIVE: "OFF"
+      # Windows does not come with the C++ runtime, so the program carries it
+      # along. Whisper must use the same one. Its build script would also lose
+      # the optimization, so all flags are given here.
+      # They start with a dash because Git Bash takes /MT for a path.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CMAKE_C_FLAGS_RELEASE: -MT -O2 -Ob2 -DNDEBUG
+      CMAKE_CXX_FLAGS_RELEASE: -MT -O2 -Ob2 -DNDEBUG
+      MODEL_SHA256: be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21
+      TRUNK_VERSION: v0.22.3
+      TRUNK_SHA256: 6ad38793f25fc47ca1c7c9722a944b0708a9faaa2207b1e51dc37d31476545ac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag names this version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qxF "## $version" CHANGELOG.md
+      - name: Install Trunk
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o trunk.zip "https://github.com/trunk-rs/trunk/releases/download/$TRUNK_VERSION/trunk-x86_64-pc-windows-msvc.zip"
+          echo "$TRUNK_SHA256 *trunk.zip" | sha256sum --check
+          mkdir trunk
+          # The tar of Git cannot read zip files; the one of Windows can.
+          "$SYSTEMROOT/System32/tar.exe" -xf trunk.zip -C trunk
+          cygpath -w "$PWD/trunk" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: crates/minutiae-desktop
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis -- --locked
+      - name: Check that no runtime library is missing
+        run: |
+          if grep -aoiE '(vcruntime|msvcp|vcomp)[0-9_]*\.dll' target/release/minutiae-desktop.exe | sort -u | grep .; then
+            echo "The program needs these files, which Windows may not have." >&2
+            exit 1
+          fi
+      - name: Transcribe speech
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p minutiae-cli
+          if ($LASTEXITCODE) { exit 1 }
+          $folder = "$env:RUNNER_TEMP\cli"
+          New-Item -ItemType Directory "$folder\MinutiaeData\models" | Out-Null
+          Copy-Item target/release/minutiae.exe $folder
+          # The smallest model is enough to see that Whisper works.
+          $model = "$folder\MinutiaeData\models\ggml-small.bin"
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin -OutFile $model
+          if ((Get-FileHash $model).Hash -ne $env:MODEL_SHA256) { throw 'The model is not the expected file.' }
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$voice.SetOutputToWaveFile('$folder\speech.wav'); `$voice.Speak('Good morning. The project budget was approved on Monday. Maria will send the report on Friday.'); `$voice.Dispose()"
+          $saved = & "$folder\minutiae.exe" import "$folder\speech.wav" 'Test'
+          if ($LASTEXITCODE) { exit 1 }
+          $time = Measure-Command { $script:text = & "$folder\minutiae.exe" transcribe ($saved -split ' ')[-1] --language en | Out-String }
+          "Exit code $LASTEXITCODE after $([math]::Round($time.TotalSeconds, 1)) seconds"
+          $text
+          if ($text -notmatch 'budget') { throw 'The speech was not recognized.' }
+      - name: Install and open
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $app = Start-Process "$env:LOCALAPPDATA\Minutiae\minutiae-desktop.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)." }
+          "Window: '$($app.MainWindowTitle)'"
+          if (-not $app.MainWindowTitle) { throw 'The app has no window.' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$env:RUNNER_TEMP\window.png")
+          Stop-Process $app
+      - name: Make and open the portable app
+        shell: pwsh
+        run: |
+          $folder = "$env:RUNNER_TEMP\portable"
+          New-Item -ItemType Directory "$folder\MinutiaeData\models" | Out-Null
+          Copy-Item target/release/minutiae-desktop.exe "$folder\Minutiae.exe"
+          @'
+          Transcription needs a model. Download this file (466 MB) into this folder:
+          https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+          '@ | Set-Content "$folder\MinutiaeData\models\READ ME.txt"
+          # Opened from a copy, so that the download holds no files of this test.
+          $copy = "$env:RUNNER_TEMP\portable test"
+          Copy-Item $folder $copy -Recurse
+          $app = Start-Process "$copy\Minutiae.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)." }
+          if (-not $app.MainWindowTitle) { throw 'The app has no window.' }
+          if (-not (Test-Path "$copy\MinutiaeData\meetings")) { throw 'The app keeps its files elsewhere.' }
+          Stop-Process $app
+          "Portable app works"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minutiae-windows-portable
+          path: ${{ runner.temp }}/portable
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minutiae-windows
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshot
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    needs: installer
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: minutiae-windows
+          path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: minutiae-windows-portable
+          path: Minutiae
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          zip -r "files/Minutiae_${version}_x64-portable.zip" Minutiae
+          awk -v title="## $version" '/^## /{on = $0 == title; next} on' CHANGELOG.md > notes.md
+          # Versions before 1.0 are early development.
+          early=()
+          if [[ "$version" == 0.* ]]; then early=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Minutiae $version" --notes-file notes.md "${early[@]}"

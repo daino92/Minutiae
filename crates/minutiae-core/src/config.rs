@@ -158,7 +158,9 @@ impl AppPaths {
         let user = BaseDirs::new().ok_or(Error::NoHomeFolder)?;
         Ok(Self {
             home: user.home_dir().to_owned(),
-            data: folders.data_dir().to_owned(),
+            // On Windows the other data folder may be copied to a server of
+            // the company.
+            data: folders.data_local_dir().to_owned(),
             config: folders.config_dir().to_owned(),
         })
     }

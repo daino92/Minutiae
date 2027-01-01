@@ -6,7 +6,7 @@ use std::{
         Arc, Mutex, PoisonError,
         mpsc::{Receiver, channel},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use screencapturekit::{
@@ -21,15 +21,8 @@ use screencapturekit::{
     stream::{SCStream, configuration::SCStreamConfiguration, delegate_trait::StreamCallbacks},
 };
 
-use super::VideoState;
+use super::{FINISH_WAIT, FRAMES_PER_SECOND, Soundtrack, State, VideoState, fail, failed, fit};
 use crate::{Error, Result};
-
-/// Enough for slides and faces, and much smaller than 30.
-const FRAMES_PER_SECOND: u32 = 15;
-/// The longer side of the picture, in pixels.
-const MAX_SIDE: u32 = 1920;
-/// A movie that is not completed cannot be played, so wait for it.
-const FINISH_WAIT: Duration = Duration::from_secs(20);
 
 /// What the user chose to record.
 #[derive(Debug)]
@@ -74,8 +67,6 @@ impl VideoSource {
     }
 }
 
-type State = Arc<Mutex<VideoState>>;
-
 /// A movie in progress.
 pub(crate) struct VideoRecording {
     stream: SCStream,
@@ -87,7 +78,17 @@ pub(crate) struct VideoRecording {
 }
 
 impl VideoRecording {
-    pub(crate) fn start(source: &VideoSource, path: &Path) -> Result<Self> {
+    /// macOS records the sound of the movie itself.
+    pub(crate) fn soundtrack() -> Option<Arc<Soundtrack>> {
+        None
+    }
+
+    pub(crate) fn start(
+        source: &VideoSource,
+        path: &Path,
+        _started: Instant,
+        _sound: Option<Arc<Soundtrack>>,
+    ) -> Result<Self> {
         let (width, height) = fit(source.0.pixel_size());
         let picture = SCStreamConfiguration::new()
             .with_width(width)
@@ -161,7 +162,7 @@ impl VideoRecording {
     }
 
     /// Stops and waits until the movie is complete.
-    pub(crate) fn stop(self) -> VideoState {
+    pub(crate) fn stop(self, _length: Duration) -> VideoState {
         // It fails if the stream ended by itself; the movie may still be fine.
         let stopped = self.stream.stop_capture();
         if self.ended.recv_timeout(FINISH_WAIT).is_err() {
@@ -175,18 +176,6 @@ impl VideoRecording {
     }
 }
 
-fn failed(error: impl std::fmt::Display) -> Error {
-    Error::Video(error.to_string())
-}
-
-/// Notes why the movie stopped. The first reason is the real one.
-fn fail(state: &State, reason: String) {
-    let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-    if !matches!(*state, VideoState::Failed(_)) {
-        *state = VideoState::Failed(reason);
-    }
-}
-
 fn replace(state: &State, old: &VideoState, new: VideoState) {
     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
     if *state == *old {
@@ -194,25 +183,9 @@ fn replace(state: &State, old: &VideoState, new: VideoState) {
     }
 }
 
-/// Shrinks a picture to [`MAX_SIDE`]. Encoders need even sides.
-fn fit((width, height): (u32, u32)) -> (u32, u32) {
-    let longest = width.max(height).max(1);
-    let scale = (f64::from(MAX_SIDE) / f64::from(longest)).min(1.0);
-    let side = |length: u32| ((f64::from(length) * scale / 2.0).round() as u32).max(1) * 2;
-    (side(width), side(height))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_picture_keeps_its_shape_and_has_even_sides() {
-        assert_eq!(fit((3840, 2160)), (1920, 1080));
-        assert_eq!(fit((1000, 3000)), (640, 1920));
-        assert_eq!(fit((801, 601)), (802, 602));
-        assert_eq!(fit((0, 0)), (2, 2));
-    }
 
     #[test]
     fn the_first_failure_is_kept() {

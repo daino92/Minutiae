@@ -26,5 +26,9 @@ whisper-rs.workspace = true
 screencapturekit.workspace = true
 whisper-rs = { workspace = true, features = ["metal"] }
 
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+windows-capture.workspace = true
+
 [lints]
 workspace = true

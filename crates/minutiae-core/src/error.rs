@@ -67,7 +67,7 @@ pub enum Error {
     #[error("the writer of the {0} track stopped unexpectedly")]
     WriterStopped(Track),
     /// Video cannot be recorded on this computer.
-    #[error("video recording needs macOS 15 or later")]
+    #[error("video recording needs macOS 15 or Windows 10, or later")]
     VideoUnsupported,
     /// The operating system refused to record video.
     #[error("cannot record video: {0}")]

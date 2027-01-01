@@ -33,7 +33,7 @@ Neither is signed, so Windows warns about them. To transcribe, put [`ggml-small.
 
 You need Rust, CMake and a C++ compiler. On Windows you also need LLVM (`libclang`).
 
-The desktop app is built with [Tauri](https://tauri.app) and [Leptos](https://leptos.dev). Its font is [Commissioner](https://github.com/kosbarts/Commissioner), under the SIL Open Font License. It also needs [Trunk](https://trunkrs.dev), the target `wasm32-unknown-unknown` and the Tauri command line tool, version 2:
+The desktop app is built with [Tauri](https://tauri.app) and [Leptos](https://leptos.dev). Its font is [IBM Plex Sans](https://github.com/IBM/plex), under the SIL Open Font License. It also needs [Trunk](https://trunkrs.dev), the target `wasm32-unknown-unknown` and the Tauri command line tool, version 2:
 
 ```bash
 cd crates/minutiae-desktop

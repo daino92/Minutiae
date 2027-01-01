@@ -55,7 +55,7 @@ pub fn MeetingPage() -> impl IntoView {
     move || {
         match meeting.get() {
         Some(meeting) => view! {
-            <section class="content" aria-label="Meeting"><Details meeting /></section>
+            <Details meeting />
         }
         .into_any(),
         None => view! {
@@ -104,6 +104,8 @@ fn Row(meeting: MeetingItem) -> impl IntoView {
     }
 }
 
+/// The MoM beside its source, so that one can be checked against the other.
+/// In a small window the style sheet shows only the part that the tab names.
 #[component]
 fn Details(meeting: MeetingItem) -> impl IntoView {
     let state = expect_context::<AppState>();
@@ -112,46 +114,99 @@ fn Details(meeting: MeetingItem) -> impl IntoView {
     } else {
         format!("{} · {}", meeting.when, meeting.length)
     };
-    let tabs = [
-        (Tab::Minutes, "MoM"),
-        (Tab::Transcript, "Transcript"),
-        (Tab::Files, "Files"),
-    ]
-    .map(|(tab, label)| {
-        view! {
-            <button
-                type="button"
-                aria-pressed=move || (state.tab.get() == tab).to_string()
-                on:click=move |_| state.tab.set(tab)
-            >
-                {label}
-            </button>
-        }
-    });
+    let shown = move || match state.tab.get() {
+        Tab::Minutes => "minutes",
+        Tab::Transcript => "transcript",
+        Tab::Files => "files",
+    };
     let failed = meeting
         .error
         .clone()
         .map(|reason| view! { <p class="missing selectable" role="alert">{reason}</p> });
     let title = meeting.title.clone();
-    let panel = move || {
-        let detail = state.detail.get()?;
+    let id = meeting.id.clone();
+    let status = meeting.status;
+    let minutes = move || {
         let meeting = meeting.clone();
-        Some(match state.tab.get() {
-            Tab::Minutes => match detail.minutes {
-                Some(minutes) => view! { <MinutesPanel id=meeting.id minutes /> }.into_any(),
-                None => view! { <NextStep meeting /> }.into_any(),
-            },
-            Tab::Transcript if detail.lines.is_empty() => view! { <NextStep meeting /> }.into_any(),
-            Tab::Transcript => view! { <TranscriptPanel detail /> }.into_any(),
-            Tab::Files => view! { <FilesPanel id=meeting.id detail /> }.into_any(),
+        Some(match state.detail.get()?.minutes {
+            Some(minutes) => view! { <MinutesPanel id=meeting.id minutes /> }.into_any(),
+            None => view! { <NextStep meeting /> }.into_any(),
         })
     };
+    let transcript = move || {
+        let detail = state.detail.get()?;
+        Some(if detail.lines.is_empty() {
+            view! { <p class="soft">{no_transcript(status)}</p> }.into_any()
+        } else {
+            view! { <TranscriptPanel detail /> }.into_any()
+        })
+    };
+    let files = move || {
+        let detail = state.detail.get()?;
+        Some(view! { <FilesPanel id=id.clone() detail /> })
+    };
     view! {
-        <h1 class="selectable">{title}</h1>
-        <p class="soft">{when}</p>
-        {failed}
-        <div class="tabs" role="group" aria-label="View">{tabs}</div>
-        {panel}
+        <div class="meeting" data-tab=shown>
+            <div class="bar tabs narrow-only" role="group" aria-label="View">
+                <TabButton tab=Tab::Minutes label="MoM" pressed=move || state.tab.get() == Tab::Minutes />
+                <TabButton
+                    tab=Tab::Transcript
+                    label="Transcript"
+                    pressed=move || state.tab.get() == Tab::Transcript
+                />
+                <TabButton tab=Tab::Files label="Files" pressed=move || state.tab.get() == Tab::Files />
+            </div>
+            <section class="pane minutes" aria-label="MoM">
+                <header class="bar wide-only">
+                    <h2>"MoM"</h2>
+                    <span class="soft small">{when.clone()}</span>
+                </header>
+                <div class="scroll">
+                    <h1 class="selectable">{title}</h1>
+                    <p class="soft narrow-only">{when}</p>
+                    {failed}
+                    {minutes}
+                </div>
+            </section>
+            <section class="pane source" aria-label="Transcript and files">
+                <div class="bar tabs wide-only" role="group" aria-label="Source">
+                    <TabButton
+                        tab=Tab::Transcript
+                        label="Transcript"
+                        pressed=move || state.tab.get() != Tab::Files
+                    />
+                    <TabButton tab=Tab::Files label="Files" pressed=move || state.tab.get() == Tab::Files />
+                </div>
+                <div class="scroll text">{transcript}</div>
+                <div class="scroll files">{files}</div>
+            </section>
+        </div>
+    }
+}
+
+#[component]
+fn TabButton(
+    tab: Tab,
+    label: &'static str,
+    pressed: impl Fn() -> bool + Send + Sync + 'static,
+) -> impl IntoView {
+    let state = expect_context::<AppState>();
+    view! {
+        <button
+            type="button"
+            aria-pressed=move || pressed().to_string()
+            on:click=move |_| state.tab.set(tab)
+        >
+            {label}
+        </button>
+    }
+}
+
+fn no_transcript(status: Status) -> &'static str {
+    match status {
+        Status::Recording => "The transcript is written when the recording ends.",
+        Status::NoSpeech => "No words could be recognized.",
+        _ => "The transcript appears here when it is ready.",
     }
 }
 

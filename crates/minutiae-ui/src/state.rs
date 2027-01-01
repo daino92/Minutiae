@@ -34,6 +34,11 @@ pub enum Dialog {
     },
 }
 
+/// Minutes and seconds.
+pub fn clock(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
 #[derive(Clone, Copy)]
 pub struct AppState {
     pub page: RwSignal<Page>,
@@ -74,7 +79,7 @@ impl AppState {
         let seconds = self
             .recording
             .with(|status| status.as_ref().map_or(0, |status| status.seconds));
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+        clock(seconds)
     }
 
     /// Runs an action in the background and shows its error, if any.

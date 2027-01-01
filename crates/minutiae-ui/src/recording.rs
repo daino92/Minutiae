@@ -3,16 +3,16 @@
 use std::collections::VecDeque;
 
 use leptos::prelude::*;
-use minutiae_api::Video;
+use minutiae_api::{RecordingStatus, Video};
 
-use crate::state::AppState;
+use crate::state::{AppState, clock};
 
 /// Time that a track may stay silent before the user is warned.
 const SILENCE_SECONDS: u64 = 8;
 /// Moments in the picture of the sound, four each second.
 const COLUMNS: usize = 72;
-/// The longest bar on each side.
-const HEIGHT: f32 = 60.0;
+/// Seconds that the picture of the sound covers.
+const SPAN: u64 = COLUMNS as u64 / 4;
 
 #[component]
 pub fn RecordingPage() -> impl IntoView {
@@ -48,14 +48,25 @@ pub fn RecordingPage() -> impl IntoView {
         };
         Some(view! { <p class="warning" role="alert">{text}</p> })
     };
+    let axis = move || {
+        let now = state
+            .recording
+            .with(|status| status.as_ref().map_or(0, |status| status.seconds));
+        [SPAN, SPAN * 2 / 3, SPAN / 3, 0]
+            .map(|ago| view! { <span>{now.checked_sub(ago).map(clock)}</span> })
+    };
     view! {
         <section class="record" aria-label="Recording">
-            <div>
-                <p class="soft">{kind}</p>
+            <header>
+                <div>
+                    <h1>{move || status().map(|status| status.title)}</h1>
+                    <p class="soft">{kind}</p>
+                </div>
                 <p class="clock">{move || state.recording_time()}</p>
-                <h1>{move || status().map(|status| status.title)}</h1>
-            </div>
-            <Wave />
+            </header>
+            <Lane name="Me" ink="me-ink" level=|status| status.me />
+            <Lane name="Others" ink="others-ink" level=|status| status.others />
+            <div class="axis time soft small" aria-hidden="true">{axis}</div>
             {warning}
             <button type="button" class="button stop" on:click=move |_| state.stop_recording()>
                 "End recording"
@@ -64,43 +75,44 @@ pub fn RecordingPage() -> impl IntoView {
     }
 }
 
-/// How loud both sides were in the last seconds: the user above the line, the
-/// others below.
+/// How loud one side was in the last seconds.
 #[component]
-fn Wave() -> impl IntoView {
+fn Lane(
+    name: &'static str,
+    ink: &'static str,
+    level: fn(&RecordingStatus) -> f32,
+) -> impl IntoView {
     let state = expect_context::<AppState>();
-    let levels = RwSignal::new(VecDeque::from([(0.0, 0.0); COLUMNS]));
+    let levels = RwSignal::new(VecDeque::from([0.0; COLUMNS]));
     Effect::new(move |_| {
         if let Some(status) = state.recording.get() {
             levels.update(|levels| {
                 levels.pop_front();
-                levels.push_back((status.me, status.others));
+                levels.push_back(level(&status));
             });
         }
     });
-    let bars = move |start: f32, direction: f32, level: fn(&(f32, f32)) -> f32| {
+    let bars = move || {
         levels.with(|levels| {
             levels
                 .iter()
                 .enumerate()
-                .map(|(column, both)| {
+                .map(|(column, level)| {
                     // Speech is far below full scale, so a linear bar would
-                    // hardly move.
-                    let height = direction * level(both).clamp(0.0, 1.0).sqrt() * HEIGHT;
-                    format!("M{} {start}v{height:.1}", column * 7 + 3)
+                    // hardly move. Silence stays visible as a dot.
+                    let height = (level.clamp(0.0, 1.0).sqrt() * 92.0).max(0.5);
+                    let top = 50.0 - height / 2.0;
+                    format!("M{column}.5 {top:.1}v{height:.1}")
                 })
                 .collect::<String>()
         })
     };
-    let size = format!("0 0 {} {}", COLUMNS * 7 - 1, 2.0 * HEIGHT + 12.0);
     view! {
-        <div class="wave">
-            <span class="me-ink">"Me"</span>
-            <svg viewBox=size aria-hidden="true">
-                <path class="me-ink" d=move || bars(HEIGHT + 2.0, -1.0, |both| both.0)></path>
-                <path class="others-ink" d=move || bars(HEIGHT + 10.0, 1.0, |both| both.1)></path>
+        <div class=format!("lane {ink}")>
+            {name}
+            <svg viewBox=format!("0 0 {COLUMNS} 100") preserveAspectRatio="none" aria-hidden="true">
+                <path class=ink d=bars></path>
             </svg>
-            <span class="others-ink">"Others"</span>
         </div>
     }
 }

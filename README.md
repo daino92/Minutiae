@@ -20,6 +20,12 @@ With “Record video too”, macOS 15 or later also writes `video.mp4`. The syst
 
 The two tracks tell you apart from the others, but not the others from each other. Use headphones, or the microphone also hears the other participants. A headset that macOS shows as one device for both sound and microphone, as some USB headsets are, cannot be used as the output yet; recording refuses to start.
 
+## Try it on Windows
+
+Each push to `develop` builds an installer: open the latest run of [Windows installer](https://github.com/daino92/Minutiae/actions/workflows/installer.yml) while signed in to GitHub and download `minutiae-windows`. It installs for your user only, without administrator rights. It is not signed, so Windows warns about it.
+
+Then put [`ggml-small.bin`](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin) (466 MB) into `%LOCALAPPDATA%\Minutiae\data\models`; create the folder if it is missing.
+
 ## Build
 
 You need Rust, CMake and a C++ compiler. On Windows you also need LLVM (`libclang`).

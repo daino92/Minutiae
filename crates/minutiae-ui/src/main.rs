@@ -57,7 +57,7 @@ fn App() -> impl IntoView {
             view! {
                 <div class="error" role="alert">
                     <p class="selectable">{error}</p>
-                    <button type="button" class="button" on:click=move |_| state.error.set(None)>"Εντάξει"</button>
+                    <button type="button" class="button" on:click=move |_| state.error.set(None)>"OK"</button>
                 </div>
             }
         })
@@ -69,22 +69,22 @@ fn App() -> impl IntoView {
                 <input
                     type="search"
                     class="search"
-                    placeholder="Αναζήτηση σε τίτλους"
-                    aria-label="Αναζήτηση σε τίτλους"
+                    placeholder="Search titles"
+                    aria-label="Search titles"
                     bind:value=query
                     on:focus=move |_| state.page.set(Page::Meetings)
                 />
                 <button type="button" class="button main" on:click=new_recording>
-                    {move || if recording.get() { "Δες την εγγραφή" } else { "Νέα εγγραφή" }}
+                    {move || if recording.get() { "Show recording" } else { "New recording" }}
                 </button>
             </header>
             <div class="body">
-                <nav class="rail" aria-label="Κύριο μενού">
+                <nav class="rail" aria-label="Main menu">
                     <RailButton page=Page::Meetings label="Meetings" icon=MEETINGS_ICON />
                     {move || recording.get().then(|| view! {
-                        <RailButton page=Page::Recording label="Εγγραφή" icon=RECORDING_ICON />
+                        <RailButton page=Page::Recording label="Recording" icon=RECORDING_ICON />
                     })}
-                    <RailButton page=Page::Settings label="Ρυθμίσεις" icon=SETTINGS_ICON />
+                    <RailButton page=Page::Settings label="Settings" icon=SETTINGS_ICON />
                 </nav>
                 <main>{page}</main>
             </div>
@@ -165,7 +165,7 @@ fn NewRecording() -> impl IntoView {
     let input = NodeRef::<Input>::new();
     focus_on_open(input);
     view! {
-        <Modal title="Νέα εγγραφή">
+        <Modal title="New recording">
             <form
                 class="settings"
                 style="padding-top:0"
@@ -176,14 +176,14 @@ fn NewRecording() -> impl IntoView {
                     }
                 }
             >
-                <label>"Τίτλος"<input node_ref=input class="field" placeholder="Meeting" bind:value=title /></label>
+                <label>"Title"<input node_ref=input class="field" placeholder="Meeting" bind:value=title /></label>
                 <label class="check">
                     <input type="checkbox" bind:checked=agreed />
-                    "Όλοι οι συμμετέχοντες γνωρίζουν και συμφωνούν ότι η συνάντηση γράφεται."
+                    "All participants know and agree that this meeting is recorded."
                 </label>
                 <div class="row end">
-                    <button type="button" class="button" on:click=move |_| state.dialog.set(None)>"Ακύρωση"</button>
-                    <button type="submit" class="button main" disabled=move || !agreed.get()>"Έναρξη"</button>
+                    <button type="button" class="button" on:click=move |_| state.dialog.set(None)>"Cancel"</button>
+                    <button type="submit" class="button main" disabled=move || !agreed.get()>"Start"</button>
                 </div>
             </form>
         </Modal>
@@ -196,19 +196,19 @@ fn SendTo(id: String, host: String) -> impl IntoView {
     let cancel = NodeRef::<Button>::new();
     focus_on_open(cancel);
     let text = format!(
-        "Το γλωσσικό μοντέλο τρέχει στο {host}. Για να γραφτεί το MoM, θα σταλεί εκεί όλο το transcript. Ο ήχος μένει εδώ."
+        "The language model runs on {host}. To write the MoM, the whole transcript is sent there. The audio stays here."
     );
     view! {
-        <Modal title="Αποστολή του transcript;">
+        <Modal title="Send the transcript?">
             <p>{text}</p>
             <div class="row end">
-                <button node_ref=cancel type="button" class="button" on:click=move |_| state.dialog.set(None)>"Ακύρωση"</button>
+                <button node_ref=cancel type="button" class="button" on:click=move |_| state.dialog.set(None)>"Cancel"</button>
                 <button
                     type="button"
                     class="button main"
                     on:click=move |_| state.summarize(id.clone(), Some(host.clone()))
                 >
-                    "Αποστολή"
+                    "Send"
                 </button>
             </div>
         </Modal>

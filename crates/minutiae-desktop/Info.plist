@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Το Minutiae γράφει τη φωνή σου στα meetings που επιλέγεις.</string>
+	<string>Minutiae records your voice in the meetings you choose.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Το Minutiae γράφει τους άλλους συμμετέχοντες στα meetings που επιλέγεις.</string>
+	<string>Minutiae records the other participants in the meetings you choose.</string>
 </dict>
 </plist>

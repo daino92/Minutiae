@@ -5,10 +5,10 @@ use leptos::prelude::*;
 use crate::state::AppState;
 
 const LANGUAGES: [(&str, &str); 4] = [
-    ("auto", "Αυτόματη αναγνώριση"),
-    ("el", "Ελληνικά"),
-    ("en", "Αγγλικά"),
-    ("de", "Γερμανικά"),
+    ("auto", "Detect automatically"),
+    ("el", "Greek"),
+    ("en", "English"),
+    ("de", "German"),
 ];
 
 #[component]
@@ -35,15 +35,15 @@ pub fn SettingsPage() -> impl IntoView {
     let model = move || {
         let (title, text) = match state.settings.get()?.model {
             None => (
-                "Δεν έχει οριστεί".to_owned(),
-                "Η εγγραφή και η μεταγραφή δουλεύουν, αλλά δεν γράφονται MoM.".to_owned(),
+                "Not set".to_owned(),
+                "Recording and transcription work, but no MoM can be written.".to_owned(),
             ),
             Some(model) => (
                 model.name,
                 match model.remote_host {
-                    None => "Τρέχει σε αυτόν τον υπολογιστή. Δεν φεύγει τίποτα.".to_owned(),
+                    None => "Runs on this computer. Nothing leaves it.".to_owned(),
                     Some(host) => format!(
-                        "Τρέχει στο {host}. Το transcript στέλνεται εκεί μόνο αφού το εγκρίνεις κάθε φορά."
+                        "Runs on {host}. A transcript is sent there only after you approve it, each time."
                     ),
                 },
             ),
@@ -51,23 +51,23 @@ pub fn SettingsPage() -> impl IntoView {
         Some(view! { <p><strong>{title}</strong></p><p class="soft">{text}</p> })
     };
     view! {
-        <section class="content" aria-label="Ρυθμίσεις">
-            <h1>"Ρυθμίσεις"</h1>
+        <section class="content" aria-label="Settings">
+            <h1>"Settings"</h1>
             <div class="settings">
                 <section>
-                    <h2>"Φάκελος αποθήκευσης"</h2>
+                    <h2>"Storage folder"</h2>
                     <div class="row">
                         <span class="field folder selectable">{folder}</span>
                         <button type="button" class="button" on:click=move |_| state.choose_folder()>
-                            "Αλλαγή"
+                            "Change"
                         </button>
                     </div>
                     <p class="soft">
-                        "Τα νέα meetings γράφονται εδώ. Όσα υπάρχουν μένουν στον παλιό φάκελο."
+                        "New meetings are saved here. Earlier ones stay in the old folder."
                     </p>
                 </section>
                 <section>
-                    <h2><label for="language">"Γλώσσα των meetings"</label></h2>
+                    <h2><label for="language">"Spoken language"</label></h2>
                     <select
                         id="language"
                         class="field narrow"
@@ -77,7 +77,7 @@ pub fn SettingsPage() -> impl IntoView {
                     </select>
                 </section>
                 <section>
-                    <h2>"Γλωσσικό μοντέλο"</h2>
+                    <h2>"Language model"</h2>
                     {model}
                 </section>
             </div>

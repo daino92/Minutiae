@@ -19,29 +19,29 @@ pub fn RecordingPage() -> impl IntoView {
         let status = status()?;
         let late = status.seconds >= SILENCE_SECONDS;
         let text = if !status.healthy {
-            "Ένα κανάλι σταμάτησε να γράφει. Τέλειωσε την εγγραφή και ξεκίνα νέα."
+            "One track stopped recording. End this recording and start a new one."
         } else if late && !status.me_heard {
-            "Δεν ακούγεται το μικρόφωνό σου. Έλεγξε τη συσκευή και την άδεια μικροφώνου."
+            "Your microphone is silent. Check the device and the microphone permission."
         } else if late && !status.others_heard {
-            "Δεν ακούγονται οι άλλοι. Αν μιλάνε τώρα, έλεγξε την άδεια εγγραφής ήχου συστήματος."
+            "The others are silent. If they are talking now, check the permission to record system audio."
         } else {
             return None;
         };
         Some(view! { <p class="warning" role="alert">{text}</p> })
     };
     view! {
-        <section class="record" aria-label="Εγγραφή">
+        <section class="record" aria-label="Recording">
             <div>
-                <p class="live"><span class="dot"></span>"Γράφει ήχο"</p>
+                <p class="live"><span class="dot"></span>"Recording audio"</p>
                 <p class="clock">{clock}</p>
                 <h2>{move || status().map(|status| status.title)}</h2>
             </div>
             <div class="meters">
-                <Meter label="Εγώ" level=move || status().map_or(0.0, |s| s.me) />
-                <Meter label="Άλλοι" level=move || status().map_or(0.0, |s| s.others) />
+                <Meter label="Me" level=move || status().map_or(0.0, |s| s.me) />
+                <Meter label="Others" level=move || status().map_or(0.0, |s| s.others) />
             </div>
             <button type="button" class="button stop" on:click=move |_| state.stop_recording()>
-                "Τέλος εγγραφής"
+                "End recording"
             </button>
             {warning}
         </section>

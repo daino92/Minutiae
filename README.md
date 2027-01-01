@@ -36,10 +36,10 @@ The two tracks tell you apart from the others, but not the others from each othe
 
 ## Try it on Windows
 
-Each push to `develop` builds the app. Open the latest run of [Windows app](https://github.com/daino92/Minutiae/actions/workflows/installer.yml) while signed in to GitHub and download one of these:
+Download one of these from [Releases](https://github.com/daino92/Minutiae/releases):
 
-- `minutiae-windows-portable` needs no installation. Unpack all of it and open `Minutiae.exe`. Settings, models and meetings stay in `MinutiaeData` next to it, so you can move the whole folder or delete it.
-- `minutiae-windows` is an installer. It installs for your user only, without administrator rights, and keeps its files in `%LOCALAPPDATA%\Minutiae\data`.
+- The file that ends in `-portable.zip` needs no installation. Unpack all of it and open `Minutiae.exe`. Settings, models and meetings stay in `MinutiaeData` next to it, so you can move the whole folder or delete it.
+- The file that ends in `-setup.exe` is an installer. It installs for your user only, without administrator rights, and keeps its files in `%LOCALAPPDATA%\Minutiae\data`.
 
 Neither is signed, so Windows warns about them. To transcribe, put [`ggml-small.bin`](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin) (466 MB) into the folder `models` inside `MinutiaeData` or `data`; create it if it is missing.
 

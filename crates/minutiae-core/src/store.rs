@@ -205,7 +205,9 @@ impl MeetingStore {
         })
     }
 
-    fn folder(&self, id: &MeetingId) -> PathBuf {
+    /// The folder with all files of a meeting. It may not exist.
+    #[must_use]
+    pub fn folder(&self, id: &MeetingId) -> PathBuf {
         self.root.join(id.as_str())
     }
 }

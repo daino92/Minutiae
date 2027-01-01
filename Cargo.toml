@@ -10,7 +10,18 @@ repository = "https://github.com/daino92/Minutiae"
 publish = false
 
 [workspace.dependencies]
+minutiae-api = { path = "crates/minutiae-api" }
 minutiae-core = { path = "crates/minutiae-core" }
+gloo-timers = { version = "0.4", features = ["futures"] }
+js-sys = "0.3"
+leptos = { version = "0.8", features = ["csr"] }
+serde-wasm-bindgen = "0.6"
+tauri = "2.13"
+tauri-build = "2.8"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 cpal = "0.18"

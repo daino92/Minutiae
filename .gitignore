@@ -35,3 +35,7 @@ ggml-*.bin
 /config.toml
 .DS_Store
 .remember/
+
+# Built user interface and generated files of Tauri
+/crates/minutiae-ui/dist/
+/crates/minutiae-desktop/gen/

@@ -86,13 +86,31 @@ impl Config {
         Ok(config)
     }
 
-    /// Changes the folder and the language in the settings file. Everything
-    /// else in it, comments included, stays as it is.
+    /// Changes the folder of all meetings in the settings file. Everything else
+    /// in it, comments included, stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is invalid or cannot be written, or if the name of the
+    /// folder is not valid text.
+    pub fn set_folder(path: &Path, folder: &Path) -> Result<()> {
+        let folder = folder.to_str().ok_or_else(|| Error::Config {
+            path: path.to_owned(),
+            message: "the folder name is not valid text".to_owned(),
+        })?;
+        Self::set(path, "storage", "folder", folder)
+    }
+
+    /// Changes the language of the meetings, like [`set_folder`](Self::set_folder).
     ///
     /// # Errors
     ///
     /// Fails if the file is invalid or cannot be written.
-    pub fn update(path: &Path, folder: &Path, language: &Language) -> Result<()> {
+    pub fn set_language(path: &Path, language: &Language) -> Result<()> {
+        Self::set(path, "whisper", "language", language.as_str())
+    }
+
+    fn set(path: &Path, section: &str, key: &str, new: &str) -> Result<()> {
         let invalid = |message: String| Error::Config {
             path: path.to_owned(),
             message,
@@ -105,20 +123,12 @@ impl Config {
         let mut document: DocumentMut = text
             .parse()
             .map_err(|error: toml_edit::TomlError| invalid(error.message().to_owned()))?;
-        let folder = folder
-            .to_str()
-            .ok_or_else(|| invalid("the folder name is not valid text".to_owned()))?;
-        for (section, key, new) in [
-            ("storage", "folder", folder),
-            ("whisper", "language", language.as_str()),
-        ] {
-            let table = document
-                .entry(section)
-                .or_insert_with(toml_edit::table)
-                .as_table_like_mut()
-                .ok_or_else(|| invalid(format!("{section} is not a section")))?;
-            table.insert(key, toml_edit::value(new));
-        }
+        document
+            .entry(section)
+            .or_insert_with(toml_edit::table)
+            .as_table_like_mut()
+            .ok_or_else(|| invalid(format!("{section} is not a section")))?
+            .insert(key, toml_edit::value(new));
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(Error::io(parent))?;
         }
@@ -246,15 +256,23 @@ mod tests {
         let path = folder.path().join("new").join("config.toml");
         let chosen = folder.path().join("Meetings");
         let greek = "el".parse().unwrap();
-        Config::update(&path, &chosen, &greek).unwrap();
+        Config::set_language(&path, &greek).unwrap();
+        assert_eq!(Config::load(&path).unwrap().storage.folder, None);
         fs::write(
             &path,
             "# mine\n[llm]\nurl = \"u\"\nmodel = \"m\"\napi_key = \"k\" # secret\n",
         )
         .unwrap();
-        Config::update(&path, &chosen, &greek).unwrap();
+        Config::set_folder(&path, &chosen).unwrap();
+        Config::set_language(&path, &greek).unwrap();
 
         let text = fs::read_to_string(&path).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "others can read the key");
+        }
         assert!(text.starts_with("# mine\n[llm]"), "{text}");
         assert!(text.contains("api_key = \"k\" # secret"), "{text}");
         let config = Config::load(&path).unwrap();

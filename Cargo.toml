@@ -42,7 +42,6 @@ windows = { version = "0.62", features = [
     "Foundation",
     "Graphics_Capture",
     "Graphics_DirectX_Direct3D11",
-    "Graphics_Display",
     "Graphics_Imaging",
     "Media_Core",
     "Media_MediaProperties",

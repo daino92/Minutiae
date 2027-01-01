@@ -560,7 +560,7 @@ fn open(path: &Path) -> WindowsResult<IRandomAccessStream> {
 mod tests {
     use std::f32::consts::TAU;
 
-    use windows::Graphics::Display::DisplayServices;
+    use windows_capture::{monitor::Monitor, settings::GraphicsCaptureItemType};
 
     use super::*;
     use crate::meeting::Track;
@@ -570,8 +570,9 @@ mod tests {
         let second = Duration::from_secs(1);
         let mut times = PictureTimes::default();
         assert_eq!(times.next(second * 5), Duration::ZERO);
-        assert_eq!(times.next(second * 5), second * 9 / 2);
-        assert_eq!(times.next(second * 5), second * 9 / 2 + second / 15);
+        // 4.5 seconds lie between two pictures; the earlier one counts.
+        assert_eq!(times.next(second * 5), second * 67 / 15);
+        assert_eq!(times.next(second * 5), second * 68 / 15);
     }
 
     /// Records the first screen for five seconds, with a tone as its sound.
@@ -580,9 +581,13 @@ mod tests {
     #[ignore = "needs a screen"]
     fn a_screen_becomes_a_movie() {
         let path = std::env::var_os("MINUTIAE_TEST_MOVIE").unwrap();
-        let displays = DisplayServices::FindAll().unwrap();
+        // Without the dialog, Windows lets only the older interface choose.
+        let screen = Monitor::primary().unwrap().try_into().unwrap();
+        let GraphicsCaptureItemType::Monitor((item, _)) = screen else {
+            panic!("the screen is not a screen");
+        };
         let source = VideoSource {
-            item: GraphicsCaptureItem::TryCreateFromDisplayId(displays[0]).unwrap(),
+            item,
             _dialog: None,
         };
         let sound = VideoRecording::soundtrack();

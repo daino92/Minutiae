@@ -31,7 +31,9 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -sSfL -o trunk.zip "https://github.com/trunk-rs/trunk/releases/download/$TRUNK_VERSION/trunk-x86_64-pc-windows-msvc.zip"
           echo "$TRUNK_SHA256 *trunk.zip" | sha256sum --check
-          unzip -q trunk.zip -d trunk
+          mkdir trunk
+          # The tar of Git cannot read zip files; the one of Windows can.
+          "$SYSTEMROOT/System32/tar.exe" -xf trunk.zip -C trunk
           cygpath -w "$PWD/trunk" >> "$GITHUB_PATH"
       - name: Build
         working-directory: crates/minutiae-desktop

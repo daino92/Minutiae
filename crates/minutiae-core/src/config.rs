@@ -139,6 +139,10 @@ impl Config {
     }
 }
 
+/// If this folder is next to the program, everything is kept in it, so that the
+/// program can be used and removed without an installation.
+const PORTABLE_FOLDER: &str = "MinutiaeData";
+
 /// Where the application keeps its files.
 #[derive(Debug, Clone)]
 pub struct AppPaths {
@@ -148,20 +152,34 @@ pub struct AppPaths {
 }
 
 impl AppPaths {
-    /// The standard folders of the operating system.
+    /// The folder `MinutiaeData` next to the program if it exists, or else the
+    /// standard folders of the operating system.
     ///
     /// # Errors
     ///
     /// Fails if the user has no home folder.
     pub fn standard() -> Result<Self> {
-        let folders = ProjectDirs::from("", "", "Minutiae").ok_or(Error::NoHomeFolder)?;
         let user = BaseDirs::new().ok_or(Error::NoHomeFolder)?;
+        let program = env::current_exe().map_err(Error::io("the program"))?;
+        if let Some(paths) = Self::portable(&program, user.home_dir()) {
+            return Ok(paths);
+        }
+        let folders = ProjectDirs::from("", "", "Minutiae").ok_or(Error::NoHomeFolder)?;
         Ok(Self {
             home: user.home_dir().to_owned(),
             // On Windows the other data folder may be copied to a server of
             // the company.
             data: folders.data_local_dir().to_owned(),
             config: folders.config_dir().to_owned(),
+        })
+    }
+
+    fn portable(program: &Path, home: &Path) -> Option<Self> {
+        let folder = program.parent()?.join(PORTABLE_FOLDER);
+        folder.is_dir().then(|| Self {
+            home: home.to_owned(),
+            data: folder.clone(),
+            config: folder,
         })
     }
 
@@ -208,6 +226,21 @@ mod tests {
         let path = folder.path().join("config.toml");
         fs::write(&path, text).unwrap();
         Config::load(&path)
+    }
+
+    #[test]
+    fn a_folder_next_to_the_program_holds_everything() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("Minutiae.exe");
+        assert!(AppPaths::portable(&program, Path::new("/home")).is_none());
+
+        let data = folder.path().join(PORTABLE_FOLDER);
+        fs::create_dir(&data).unwrap();
+        let paths = AppPaths::portable(&program, Path::new("/home")).unwrap();
+        assert_eq!(paths.config_file(), data.join("config.toml"));
+        assert_eq!(paths.default_model(), data.join("models/ggml-small.bin"));
+        let meetings = paths.meetings(&StorageConfig::default()).unwrap();
+        assert_eq!(meetings, data.join("meetings"));
     }
 
     #[test]
